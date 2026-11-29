@@ -10,9 +10,12 @@ const WINDOWS = [
 ];
 
 // Each extra ChatGPT login lives in its own Codex home folder (CODEX_HOME).
-// The default login (empty home) always comes first; only the extra
-// accounts are saved.
-const ACCOUNTS_KEY = 'codex-usage-accounts';
+// Codex settings are kept in codex-accounts.json in the app's settings folder,
+// so they can also be written by hand or by a script:
+//   { "enabled": true, "accounts": [{ "name": "Codex Team", "home": "~\\.codex-team" }] }
+// The default login (empty home) always comes first and is not saved. A list
+// saved by v0.6.1 in browser storage moves to the file on first launch.
+const LEGACY_ACCOUNTS_KEY = 'codex-usage-accounts';
 const DEFAULT_ACCOUNT = { home: '', name: 'Codex' };
 
 export function codexLimits(usage, name = 'Codex') {
@@ -32,16 +35,35 @@ export function codexLimits(usage, name = 'Codex') {
   });
 }
 
-function loadAccounts() {
-  let saved = [];
-  try { saved = JSON.parse(localStorage.getItem(ACCOUNTS_KEY) || '[]'); } catch { /* ignore */ }
-  if (!Array.isArray(saved)) saved = [];
-  return [DEFAULT_ACCOUNT, ...saved
+function cleanAccounts(list) {
+  if (!Array.isArray(list)) return [];
+  return list
     .filter(account => typeof account?.home === 'string' && account.home.trim())
-    .map(account => ({
+    .map((account, index) => ({
       home: account.home.trim(),
-      name: (typeof account.name === 'string' && account.name.trim()) || 'Codex',
-    }))];
+      name: (typeof account.name === 'string' && account.name.trim()) || `Codex ${index + 2}`,
+    }));
+}
+
+function legacyAccounts() {
+  try {
+    return cleanAccounts(JSON.parse(localStorage.getItem(LEGACY_ACCOUNTS_KEY) || '[]'));
+  } catch {
+    return [];
+  }
+}
+
+// Throws when the text is not a JSON object. A missing "enabled" leaves the
+// toggle as it is; a missing "accounts" means no extra accounts.
+export function parseCodexConfig(text) {
+  const config = JSON.parse(text.replace(/^﻿/, ''));
+  if (!config || typeof config !== 'object' || Array.isArray(config)) {
+    throw new Error('codex-accounts.json must hold a JSON object.');
+  }
+  return {
+    enabled: typeof config.enabled === 'boolean' ? config.enabled : undefined,
+    accounts: cleanAccounts(config.accounts),
+  };
 }
 
 function sameFolder(a, b) {
@@ -51,6 +73,7 @@ function sameFolder(a, b) {
 
 export async function initCodex({ renderRow }) {
   const get = id => document.getElementById(id);
+  const invoke = (command, args) => window.__TAURI__.core.invoke(command, args);
   const toggle = get('codexToggle');
   const section = get('codexSection');
   const accountLines = get('codexAccount');
@@ -58,17 +81,75 @@ export async function initCodex({ renderRow }) {
   const folderList = get('codexFolderList');
   const homeInput = get('codexHomeInput');
   const nameInput = get('codexNameInput');
+  const configNote = get('codexConfigNote');
   let enabled = localStorage.getItem('codex-usage-enabled') === 'true';
-  let accounts = loadAccounts();
+  let accounts = [DEFAULT_ACCOUNT];
   let views = [];
   let generation = 0;
+  let configPath = '';
+  let configText = null; // last text read from or written to the file
   // Tell the local API whether Codex is tracked ("disabled" vs. "pending").
-  const track = on => window.__TAURI__.core
-    .invoke('set_provider_tracking', { provider: 'codex', enabled: on })
+  const track = on => invoke('set_provider_tracking', { provider: 'codex', enabled: on })
     .catch(error => console.warn('codex tracking', error));
 
-  function save() {
-    try { localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(accounts.slice(1))); } catch { /* ignore */ }
+  function setEnabled(on) {
+    enabled = on;
+    toggle.checked = on;
+    localStorage.setItem('codex-usage-enabled', String(on));
+    void track(on);
+  }
+
+  function showConfigNote(error = '') {
+    configNote.dataset.state = error ? 'error' : '';
+    configNote.textContent = error
+      || (configPath ? `Saved in ${configPath}. Edits there apply on the next refresh.` : '');
+  }
+
+  async function save() {
+    const text = `${JSON.stringify({ enabled, accounts: accounts.slice(1) }, null, 2)}\n`;
+    try {
+      await invoke('write_codex_config', { text });
+      configText = text;
+      showConfigNote();
+      return true;
+    } catch (error) {
+      showConfigNote(typeof error === 'string' ? error : 'Could not save codex-accounts.json.');
+      return false;
+    }
+  }
+
+  // Applies hand edits to codex-accounts.json. Returns true when the toggle
+  // or the account list changed.
+  async function loadConfig() {
+    let file;
+    try {
+      file = await invoke('read_codex_config');
+    } catch (error) {
+      showConfigNote(typeof error === 'string' ? error : 'Could not read codex-accounts.json.');
+      return false;
+    }
+    configPath = file.path;
+    const before = JSON.stringify({ enabled, accounts });
+    if (file.text == null) {
+      // No file yet (or it was deleted): start from the v0.6.1 list, if any.
+      accounts = [DEFAULT_ACCOUNT, ...legacyAccounts()];
+      if (await save()) {
+        try { localStorage.removeItem(LEGACY_ACCOUNTS_KEY); } catch { /* ignore */ }
+      }
+    } else if (file.text !== configText) {
+      configText = file.text;
+      let config;
+      try {
+        config = parseCodexConfig(file.text);
+      } catch {
+        showConfigNote(`${file.path} is not valid JSON. Keeping the current Codex settings.`);
+        return false;
+      }
+      showConfigNote();
+      if (config.enabled !== undefined && config.enabled !== enabled) setEnabled(config.enabled);
+      accounts = [DEFAULT_ACCOUNT, ...config.accounts];
+    }
+    return JSON.stringify({ enabled, accounts }) !== before;
   }
 
   function folderItem(account, index) {
@@ -89,7 +170,7 @@ export async function initCodex({ renderRow }) {
     remove.textContent = '✕';
     remove.addEventListener('click', () => {
       accounts = accounts.filter((_, i) => i !== index);
-      save();
+      void save();
       build();
       refresh();
     });
@@ -134,7 +215,7 @@ export async function initCodex({ renderRow }) {
     status.classList.toggle('hidden', rows.childElementCount > 0);
     status.dataset.state = '';
     try {
-      const usage = await window.__TAURI__.core.invoke('read_codex_usage', { home: account.home || null });
+      const usage = await invoke('read_codex_usage', { home: account.home || null });
       if (!enabled || requestGeneration !== generation) return;
       line.innerHTML = renderAccount(usage.account, account.name);
       const limits = codexLimits(usage, account.name);
@@ -159,12 +240,18 @@ export async function initCodex({ renderRow }) {
     for (const view of views) void refreshOne(view, requestGeneration);
   }
 
+  // Every refresh first picks up edits made to codex-accounts.json.
+  async function sync() {
+    if (await loadConfig()) build();
+    refresh();
+  }
+
+  await loadConfig();
   toggle.checked = enabled;
   build();
   toggle.addEventListener('change', () => {
-    enabled = toggle.checked;
-    localStorage.setItem('codex-usage-enabled', String(enabled));
-    void track(enabled);
+    setEnabled(toggle.checked);
+    void save();
     build();
     refresh();
   });
@@ -186,7 +273,7 @@ export async function initCodex({ renderRow }) {
     accounts = [...accounts, { home, name }];
     homeInput.value = '';
     nameInput.value = '';
-    save();
+    void save();
     build();
     refresh();
   });
@@ -207,6 +294,6 @@ export async function initCodex({ renderRow }) {
     if (!panel.classList.contains('hidden')) panel.scrollIntoView({ block: 'nearest' });
   });
   await track(enabled);
-  await window.__TAURI__.event.listen('codex-refresh', refresh);
+  await window.__TAURI__.event.listen('codex-refresh', () => void sync());
   refresh();
 }

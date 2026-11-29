@@ -9,6 +9,52 @@ use tokio::{
 
 static QUERY: Mutex<()> = Mutex::const_new(());
 
+/// Codex settings that people or scripts can edit by hand:
+/// `%APPDATA%\io.github.hanchanghun.claude-usage\codex-accounts.json`.
+/// The widget validates the JSON; the backend only reads and writes it.
+const CONFIG_FILE: &str = "codex-accounts.json";
+
+#[derive(Serialize)]
+pub struct ConfigFile {
+    path: String,
+    text: Option<String>,
+}
+
+fn config_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    use tauri::Manager;
+    app.path()
+        .app_config_dir()
+        .map(|dir| dir.join(CONFIG_FILE))
+        .map_err(|e| format!("Could not find the settings folder: {e}"))
+}
+
+#[tauri::command]
+pub async fn read_codex_config(app: tauri::AppHandle) -> Result<ConfigFile, String> {
+    let path = config_path(&app)?;
+    let text = match std::fs::read_to_string(&path) {
+        Ok(text) => Some(text),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => return Err(format!("Could not read {CONFIG_FILE}: {e}")),
+    };
+    Ok(ConfigFile {
+        path: path.display().to_string(),
+        text,
+    })
+}
+
+#[tauri::command]
+pub async fn write_codex_config(app: tauri::AppHandle, text: String) -> Result<(), String> {
+    let path = config_path(&app)?;
+    let fail = |e: std::io::Error| format!("Could not save {CONFIG_FILE}: {e}");
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(fail)?;
+    }
+    // Replace the file in one step so a reader never sees half of it.
+    let partial = path.with_extension("json.partial");
+    std::fs::write(&partial, text).map_err(fail)?;
+    std::fs::rename(&partial, &path).map_err(fail)
+}
+
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Usage {

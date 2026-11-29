@@ -281,6 +281,8 @@ pub fn run() {
             open_usage_history,
             history::read_usage_history,
             codex::read_codex_usage,
+            codex::read_codex_config,
+            codex::write_codex_config,
             local_api::set_local_api,
             set_provider_tracking,
             manual_refresh,

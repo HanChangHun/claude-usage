@@ -167,8 +167,22 @@ API 키를 입력할 필요가 없습니다. API 키 로그인만으로는 구�
 Codex가 폴더를 만들지 않으므로 폴더를 먼저 만들고, `CODEX_HOME`을 그 폴더로 지정한 뒤
 `codex login`을 실행해 주세요(PowerShell:
 `mkdir $HOME\.codex-team; $env:CODEX_HOME="$HOME\.codex-team"; codex login`). 여러 계정은 같은 60초 주기에
-차례로 갱신되며, 폴더 목록은 이 PC에만 저장됩니다. 사용량 기록과 Local API는
-지금처럼 기본 Codex 로그인만 다룹니다.
+차례로 갱신됩니다. 사용량 기록과 Local API는 지금처럼 기본 Codex 로그인만 다룹니다.
+
+Codex 표시 여부와 폴더 목록은
+`%APPDATA%\io.github.hanchanghun.claude-usage\codex-accounts.json`에 저장되므로,
+설정 화면을 열지 않고 스크립트로도 지정할 수 있습니다. 파일을 고치면 다음 갱신 때
+반영되고, JSON 형식이 잘못되면 설정 화면에 오류를 표시하고 이전 목록을 유지합니다.
+`enabled`가 없으면 표시 여부는 바꾸지 않습니다.
+
+```json
+{
+  "enabled": true,
+  "accounts": [
+    { "name": "Codex Team", "home": "~\\.codex-team" }
+  ]
+}
+```
 
 공식 `codex app-server`의 `account/rateLimits/read`를 사용합니다. 모델 작업이나
 대화 기록 조회 없이 한도만 읽으며, 무료 한도 초기화 크레딧을 사용하지 않습니다.

@@ -42,4 +42,7 @@ button:focus-visible, input:focus-visible + .toggle-slider { outline: 2px solid 
 .codex-add { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.4rem; }
 .codex-input { min-width: 0; padding: 0.42rem 0.6rem; background: var(--bg-sunk); border: 1px solid var(--border); border-radius: 6px; color: var(--text); font: inherit; font-size: 0.78rem; user-select: text; }
 .codex-input::placeholder { color: var(--text-faint); }
+.codex-config-note { overflow-wrap: anywhere; user-select: text; }
+.codex-config-note:empty { display: none; }
+.codex-config-note[data-state="error"] { color: var(--crit); }
 .codex-input:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: 1px; }

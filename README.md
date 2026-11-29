@@ -174,8 +174,23 @@ Settings. A leading `~` means your user folder. The folder must already hold a C
 login; to create one, create the folder first, because Codex does not, then run
 `codex login` with `CODEX_HOME` set to it (PowerShell:
 `mkdir $HOME\.codex-team; $env:CODEX_HOME="$HOME\.codex-team"; codex login`). Accounts refresh
-one after another on the same 60-second cycle, and the folder list is saved locally.
-Usage history and the Local API keep following the default Codex login only.
+one after another on the same 60-second cycle. Usage history and the Local API keep
+following the default Codex login only.
+
+The Codex toggle and the folder list live in
+`%APPDATA%\io.github.hanchanghun.claude-usage\codex-accounts.json`, so a script can
+set them up without opening Settings. Edits to the file apply on the next refresh; if
+it is not valid JSON, Settings shows an error and keeps the previous list. A missing
+`enabled` leaves the toggle as it is.
+
+```json
+{
+  "enabled": true,
+  "accounts": [
+    { "name": "Codex Team", "home": "~\\.codex-team" }
+  ]
+}
+```
 
 The backend invokes the official `codex app-server` `account/rateLimits/read`
 method with a 25-second timeout, then terminates the helper. It does not start a
