@@ -231,8 +231,9 @@ async fn receive<T: DeserializeOwned>(
     Err("Codex exited before returning usage. Check Codex CLI and retry.".into())
 }
 
-/// Resolves an optional Codex home folder (CODEX_HOME) for another ChatGPT
-/// login. A leading `~` means the user profile folder.
+/// Resolves an optional Codex home folder (CODEX_HOME) for a ChatGPT login;
+/// `None` means the default Codex login. A leading `~` means the user profile
+/// folder.
 fn codex_home(home: Option<String>) -> Result<Option<PathBuf>, String> {
     let Some(home) = home.map(|home| home.trim().to_string()).filter(|home| !home.is_empty())
     else {
@@ -254,17 +255,17 @@ fn codex_home(home: Option<String>) -> Result<Option<PathBuf>, String> {
     Ok(Some(path))
 }
 
+/// `primary` marks the widget's Personal account, wherever its home is.
 #[tauri::command]
-pub async fn read_codex_usage(home: Option<String>) -> Result<Usage, String> {
+pub async fn read_codex_usage(home: Option<String>, primary: bool) -> Result<Usage, String> {
     let home = codex_home(home)?;
     // Accounts refresh one after another, each in its own app-server.
     let _guard = QUERY.lock().await;
-    let extra_account = home.is_some();
     let result = query(home).await;
-    // History and the local API follow the default login only. Extra
-    // CODEX_HOME accounts appear in the widget alone, so their readings
-    // never interleave with the default account's history segments.
-    if extra_account {
+    // History and the local API follow the Personal account only. The Team
+    // account appears in the widget alone, so its readings never interleave
+    // with the Personal account's history segments.
+    if !primary {
         return result;
     }
     let now = crate::now_ms();

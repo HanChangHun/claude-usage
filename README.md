@@ -165,30 +165,40 @@ no additional browser login, cookies or API key. API-key-only authentication doe
 not provide subscription quotas. If authentication expires, sign in again through
 Codex CLI and click Refresh. A Desktop login is reused only if the CLI can access it.
 
-To show more ChatGPT accounts, keep each login in its own Codex home folder
-(`CODEX_HOME`), as T3 Code and similar tools do, and add the folder under
-**Settings → Show Codex usage**. Type the path or pick it with **Browse…**, give it
-a short name such as `Codex Team`, then click **Add**. Each account gets its own rows
-labeled with that name (`Codex Team weekly`), and its plan and email appear in
-Settings. A leading `~` means your user folder. The folder must already hold a Codex
+The widget can show two ChatGPT accounts, **Personal** and an optional **Team**.
+Each reads the Codex home folder (`CODEX_HOME`) that holds its login, as T3 Code
+and similar tools do. Set them under **Settings → Show Codex usage**. Type a folder
+or pick it with **Browse…**, and change the row label if you like (`Codex` and
+`Codex Team` by default, so rows read `Codex weekly` and `Codex Team weekly`).
+
+- **Personal** is always shown. Leave its folder empty to use the default Codex
+  login (`~\.codex`, the one Codex CLI and the Codex desktop app share). Give it a
+  folder of its own if signing in to the desktop app with another account should
+  not change this row.
+- **Team** stays off while its folder is empty, so a single-account setup shows
+  only the Personal rows.
+
+A leading `~` means your user folder. Each folder must already hold a Codex
 login; to create one, create the folder first, because Codex does not, then run
 `codex login` with `CODEX_HOME` set to it (PowerShell:
-`mkdir $HOME\.codex-team; $env:CODEX_HOME="$HOME\.codex-team"; codex login`). Accounts refresh
-one after another on the same 60-second cycle. Usage history and the Local API keep
-following the default Codex login only.
+`mkdir $HOME\.codex-team; $env:CODEX_HOME="$HOME\.codex-team"; codex login`). Both
+accounts refresh one after another on the same 60-second cycle, and each account's
+plan and email appear in Settings. Usage history and the Local API follow the
+Personal account only.
 
-The Codex toggle and the folder list live in
+The Codex toggle and both accounts live in
 `%APPDATA%\io.github.hanchanghun.claude-usage\codex-accounts.json`, so a script can
 set them up without opening Settings. Edits to the file apply on the next refresh; if
-it is not valid JSON, Settings shows an error and keeps the previous list. A missing
-`enabled` leaves the toggle as it is.
+it is not valid JSON, Settings shows an error and keeps the previous settings. A
+missing `enabled` leaves the toggle as it is, and an empty `label` uses the default.
+A v0.6.x `accounts` list moves into the two slots on the next launch. An account
+named "personal" becomes Personal, and the first other one becomes Team.
 
 ```json
 {
   "enabled": true,
-  "accounts": [
-    { "name": "Codex Team", "home": "~\\.codex-team" }
-  ]
+  "personal": { "label": "Codex", "home": "" },
+  "team": { "label": "Codex Team", "home": "~\\.codex-team" }
 }
 ```
 

@@ -158,29 +158,37 @@ API 키를 입력할 필요가 없습니다. API 키 로그인만으로는 구�
 수 없습니다. Desktop 로그인은 CLI에서 해당 인증을 사용할 수 있을 때 재사용합니다.
 로그인이 만료되면 CLI에서 다시 로그인한 뒤 상단 새로고침을 눌러 주세요.
 
-다른 ChatGPT 계정도 함께 보려면 T3 Code처럼 계정마다 별도의 Codex 홈 폴더
-(`CODEX_HOME`)에 로그인한 뒤, **설정 → Show Codex usage** 아래에 그 폴더를
-추가해 주세요. 경로를 입력하거나 **Browse…**로 고르고, `Codex Team`처럼 짧은
-이름을 붙인 뒤 **Add**를 누르면 됩니다. 계정마다 그 이름이 붙은 행(`Codex Team weekly`)이
-따로 표시되고, 설정에는 계정의 요금제와 이메일이 나타납니다. 경로 앞의 `~`는
-사용자 폴더를 뜻합니다. 폴더에는 Codex 로그인이 이미 있어야 합니다. 새로 만들려면
-Codex가 폴더를 만들지 않으므로 폴더를 먼저 만들고, `CODEX_HOME`을 그 폴더로 지정한 뒤
-`codex login`을 실행해 주세요(PowerShell:
-`mkdir $HOME\.codex-team; $env:CODEX_HOME="$HOME\.codex-team"; codex login`). 여러 계정은 같은 60초 주기에
-차례로 갱신됩니다. 사용량 기록과 Local API는 지금처럼 기본 Codex 로그인만 다룹니다.
+위젯은 ChatGPT 계정을 두 개까지 표시합니다. **Personal**과 선택 사항인 **Team**입니다.
+각 계정은 T3 Code처럼 로그인 정보가 들어 있는 Codex 홈 폴더(`CODEX_HOME`)를 읽습니다.
+**설정 → Show Codex usage** 아래에서 폴더를 입력하거나 **Browse…**로 고르고, 필요하면
+행 이름도 바꿔 주세요. 기본 이름은 `Codex`와 `Codex Team`이므로 행은
+`Codex weekly`, `Codex Team weekly`로 표시됩니다.
 
-Codex 표시 여부와 폴더 목록은
+- **Personal**은 항상 표시됩니다. 폴더를 비워 두면 기본 Codex 로그인(`~\.codex`,
+  Codex CLI와 Codex 데스크톱 앱이 함께 쓰는 폴더)을 읽습니다. 데스크톱 앱에서 다른
+  계정으로 로그인해도 이 행이 바뀌지 않게 하려면 별도 폴더를 지정해 주세요.
+- **Team**은 폴더가 비어 있으면 꺼져 있으므로, 계정이 하나뿐이면 Personal 행만 표시됩니다.
+
+경로 앞의 `~`는 사용자 폴더를 뜻합니다. 각 폴더에는 Codex 로그인이 이미 있어야 합니다.
+새로 만들려면 Codex가 폴더를 만들지 않으므로 폴더를 먼저 만들고, `CODEX_HOME`을 그
+폴더로 지정한 뒤 `codex login`을 실행해 주세요(PowerShell:
+`mkdir $HOME\.codex-team; $env:CODEX_HOME="$HOME\.codex-team"; codex login`). 두 계정은
+같은 60초 주기에 차례로 갱신되고, 설정에는 계정마다 요금제와 이메일이 나타납니다.
+사용량 기록과 Local API는 Personal 계정만 다룹니다.
+
+Codex 표시 여부와 두 계정 설정은
 `%APPDATA%\io.github.hanchanghun.claude-usage\codex-accounts.json`에 저장되므로,
 설정 화면을 열지 않고 스크립트로도 지정할 수 있습니다. 파일을 고치면 다음 갱신 때
-반영되고, JSON 형식이 잘못되면 설정 화면에 오류를 표시하고 이전 목록을 유지합니다.
-`enabled`가 없으면 표시 여부는 바꾸지 않습니다.
+반영되고, JSON 형식이 잘못되면 설정 화면에 오류를 표시하고 이전 설정을 유지합니다.
+`enabled`가 없으면 표시 여부는 바꾸지 않고, `label`이 비어 있으면 기본 이름을 씁니다.
+v0.6.x의 `accounts` 목록은 다음 실행 때 두 슬롯으로 옮겨집니다. 이름에 "personal"이
+들어간 계정은 Personal로, 그 밖의 첫 계정은 Team으로 들어갑니다.
 
 ```json
 {
   "enabled": true,
-  "accounts": [
-    { "name": "Codex Team", "home": "~\\.codex-team" }
-  ]
+  "personal": { "label": "Codex", "home": "" },
+  "team": { "label": "Codex Team", "home": "~\\.codex-team" }
 }
 ```
 

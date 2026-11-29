@@ -9,14 +9,21 @@ const WINDOWS = [
   { minutes: 10080, label: 'weekly' },
 ];
 
-// Each extra ChatGPT login lives in its own Codex home folder (CODEX_HOME).
+// The widget tracks at most two ChatGPT logins, each read from a Codex home
+// folder (CODEX_HOME). Personal is always shown; an empty home means the
+// default Codex login. Team is optional and stays off while its home is empty.
+// Usage history and the local API follow the Personal account.
 // Codex settings are kept in codex-accounts.json in the app's settings folder,
 // so they can also be written by hand or by a script:
-//   { "enabled": true, "accounts": [{ "name": "Codex Team", "home": "~\\.codex-team" }] }
-// The default login (empty home) always comes first and is not saved. A list
-// saved by v0.6.1 in browser storage moves to the file on first launch.
+//   { "enabled": true,
+//     "personal": { "label": "Codex", "home": "" },
+//     "team": { "label": "Codex Team", "home": "~\\.codex-team" } }
+export const SLOTS = [
+  { key: 'personal', defaultLabel: 'Codex' },
+  { key: 'team', defaultLabel: 'Codex Team' },
+];
+// A list saved by v0.6.1 in browser storage moves to the file on first launch.
 const LEGACY_ACCOUNTS_KEY = 'codex-usage-accounts';
-const DEFAULT_ACCOUNT = { home: '', name: 'Codex' };
 
 export function codexLimits(usage, name = 'Codex') {
   const bucket = usage.rateLimitsByLimitId == null
@@ -35,40 +42,58 @@ export function codexLimits(usage, name = 'Codex') {
   });
 }
 
-function cleanAccounts(list) {
-  if (!Array.isArray(list)) return [];
-  return list
-    .filter(account => typeof account?.home === 'string' && account.home.trim())
-    .map((account, index) => ({
-      home: account.home.trim(),
-      name: (typeof account.name === 'string' && account.name.trim()) || `Codex ${index + 2}`,
-    }));
+const trimmed = value => (typeof value === 'string' ? value.trim() : '');
+
+function cleanSlot(value, defaultLabel) {
+  const slot = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+  return { label: trimmed(slot.label) || defaultLabel, home: trimmed(slot.home) };
 }
 
-function legacyAccounts() {
+// Fills both slots from `source`, keeping the defaults for a missing one.
+function slotsFrom(source = {}) {
+  return Object.fromEntries(SLOTS.map(({ key, defaultLabel }) => [key, cleanSlot(source[key], defaultLabel)]));
+}
+
+// v0.6.1 and v0.6.2 kept a list of extra accounts next to the default login.
+// An account named "personal" fills the Personal slot; the first other one
+// fills Team. Further accounts are dropped.
+function legacySlots(list) {
+  const accounts = (Array.isArray(list) ? list : [])
+    .filter(account => trimmed(account?.home))
+    .map(account => ({ label: trimmed(account.name), home: trimmed(account.home) }));
+  const personal = accounts.find(account => /personal/i.test(account.label));
+  const team = accounts.find(account => account !== personal);
+  return { personal, team };
+}
+
+function legacyStoredSlots() {
   try {
-    return cleanAccounts(JSON.parse(localStorage.getItem(LEGACY_ACCOUNTS_KEY) || '[]'));
+    return legacySlots(JSON.parse(localStorage.getItem(LEGACY_ACCOUNTS_KEY) || '[]'));
   } catch {
-    return [];
+    return {};
   }
 }
 
 // Throws when the text is not a JSON object. A missing "enabled" leaves the
-// toggle as it is; a missing "accounts" means no extra accounts.
+// toggle as it is; a missing slot keeps its defaults (Team off).
 export function parseCodexConfig(text) {
   const config = JSON.parse(text.replace(/^﻿/, ''));
   if (!config || typeof config !== 'object' || Array.isArray(config)) {
     throw new Error('codex-accounts.json must hold a JSON object.');
   }
+  const current = 'personal' in config || 'team' in config;
   return {
     enabled: typeof config.enabled === 'boolean' ? config.enabled : undefined,
-    accounts: cleanAccounts(config.accounts),
+    ...slotsFrom(current ? config : legacySlots(config.accounts)),
   };
 }
 
-function sameFolder(a, b) {
-  const normalize = path => path.trim().replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase();
-  return normalize(a) === normalize(b);
+// The accounts the widget queries, in display order. Personal is the primary
+// account; Team appears only when it has a home folder.
+export function codexAccounts(slots) {
+  return SLOTS
+    .filter(({ key }) => key === 'personal' || slots[key]?.home)
+    .map(({ key }) => ({ key, name: slots[key].label, home: slots[key].home, primary: key === 'personal' }));
 }
 
 export async function initCodex({ renderRow }) {
@@ -78,12 +103,9 @@ export async function initCodex({ renderRow }) {
   const section = get('codexSection');
   const accountLines = get('codexAccount');
   const folders = get('codexFolders');
-  const folderList = get('codexFolderList');
-  const homeInput = get('codexHomeInput');
-  const nameInput = get('codexNameInput');
   const configNote = get('codexConfigNote');
   let enabled = localStorage.getItem('codex-usage-enabled') === 'true';
-  let accounts = [DEFAULT_ACCOUNT];
+  let slots = slotsFrom();
   let views = [];
   let generation = 0;
   let configPath = '';
@@ -106,7 +128,7 @@ export async function initCodex({ renderRow }) {
   }
 
   async function save() {
-    const text = `${JSON.stringify({ enabled, accounts: accounts.slice(1) }, null, 2)}\n`;
+    const text = `${JSON.stringify({ enabled, ...slots }, null, 2)}\n`;
     try {
       await invoke('write_codex_config', { text });
       configText = text;
@@ -119,7 +141,7 @@ export async function initCodex({ renderRow }) {
   }
 
   // Applies hand edits to codex-accounts.json. Returns true when the toggle
-  // or the account list changed.
+  // or an account changed.
   async function loadConfig() {
     let file;
     try {
@@ -129,10 +151,10 @@ export async function initCodex({ renderRow }) {
       return false;
     }
     configPath = file.path;
-    const before = JSON.stringify({ enabled, accounts });
+    const before = JSON.stringify({ enabled, slots });
     if (file.text == null) {
       // No file yet (or it was deleted): start from the v0.6.1 list, if any.
-      accounts = [DEFAULT_ACCOUNT, ...legacyAccounts()];
+      slots = slotsFrom(legacyStoredSlots());
       if (await save()) {
         try { localStorage.removeItem(LEGACY_ACCOUNTS_KEY); } catch { /* ignore */ }
       }
@@ -146,47 +168,40 @@ export async function initCodex({ renderRow }) {
         return false;
       }
       showConfigNote();
-      if (config.enabled !== undefined && config.enabled !== enabled) setEnabled(config.enabled);
-      accounts = [DEFAULT_ACCOUNT, ...config.accounts];
+      const { enabled: savedEnabled, ...savedSlots } = config;
+      if (savedEnabled !== undefined && savedEnabled !== enabled) setEnabled(savedEnabled);
+      slots = savedSlots;
     }
-    return JSON.stringify({ enabled, accounts }) !== before;
+    return JSON.stringify({ enabled, slots }) !== before;
   }
 
-  function folderItem(account, index) {
-    const item = document.createElement('div');
-    item.className = 'codex-folder';
-    const name = document.createElement('span');
-    name.className = 'codex-folder-name';
-    name.textContent = account.name;
-    const path = document.createElement('span');
-    path.className = 'codex-folder-path';
-    path.textContent = account.home;
-    path.title = account.home;
-    const remove = document.createElement('button');
-    remove.type = 'button';
-    remove.className = 'icon-btn codex-folder-remove';
-    remove.title = `Remove ${account.name}`;
-    remove.setAttribute('aria-label', `Remove ${account.name}`);
-    remove.textContent = '✕';
-    remove.addEventListener('click', () => {
-      accounts = accounts.filter((_, i) => i !== index);
-      void save();
-      build();
-      refresh();
-    });
-    item.append(name, path, remove);
-    return item;
+  const slotInputs = key => {
+    const group = folders.querySelector(`.codex-slot[data-slot="${key}"]`);
+    return {
+      label: group.querySelector('[data-field="label"]'),
+      home: group.querySelector('[data-field="home"]'),
+      browse: group.querySelector('[data-action="browse"]'),
+    };
+  };
+
+  // Shows the saved values in Settings, leaving the field being edited alone.
+  function fillInputs() {
+    for (const { key } of SLOTS) {
+      const inputs = slotInputs(key);
+      for (const field of ['label', 'home']) {
+        if (document.activeElement !== inputs[field]) inputs[field].value = slots[key][field];
+      }
+    }
   }
 
-  // Rebuilds the widget rows, the Settings account lines and the folder list
-  // for the current accounts. Results of queries started before the rebuild
-  // are dropped through the generation check.
+  // Rebuilds the widget rows and the Settings account lines for the current
+  // accounts. Results of queries started before the rebuild are dropped
+  // through the generation check.
   function build() {
     generation += 1;
     section.replaceChildren();
     accountLines.replaceChildren();
-    folderList.replaceChildren();
-    views = accounts.map((account, index) => {
+    views = codexAccounts(slots).map(account => {
       const rows = document.createElement('div');
       rows.className = 'codex-rows';
       const status = document.createElement('p');
@@ -199,9 +214,9 @@ export async function initCodex({ renderRow }) {
       section.append(block);
       const line = document.createElement('div');
       accountLines.append(line);
-      if (index > 0) folderList.append(folderItem(account, index));
       return { account, rows, status, line, inFlight: false };
     });
+    fillInputs();
     section.classList.toggle('hidden', !enabled);
     folders.classList.toggle('hidden', !enabled);
   }
@@ -210,12 +225,12 @@ export async function initCodex({ renderRow }) {
     if (view.inFlight) return;
     view.inFlight = true;
     const { account, rows, status, line } = view;
-    const prefix = accounts.length > 1 ? `${account.name}: ` : '';
+    const prefix = views.length > 1 ? `${account.name}: ` : '';
     status.textContent = `Connecting to ${account.name}…`;
     status.classList.toggle('hidden', rows.childElementCount > 0);
     status.dataset.state = '';
     try {
-      const usage = await invoke('read_codex_usage', { home: account.home || null });
+      const usage = await invoke('read_codex_usage', { home: account.home || null, primary: account.primary });
       if (!enabled || requestGeneration !== generation) return;
       line.innerHTML = renderAccount(usage.account, account.name);
       const limits = codexLimits(usage, account.name);
@@ -246,6 +261,21 @@ export async function initCodex({ renderRow }) {
     refresh();
   }
 
+  // Saves one slot field typed or picked in Settings.
+  function commit(key, field, value) {
+    const { defaultLabel } = SLOTS.find(slot => slot.key === key);
+    const next = cleanSlot({ ...slots[key], [field]: value }, defaultLabel);
+    // Unchanged after trimming: just show the saved value again.
+    if (JSON.stringify(next) === JSON.stringify(slots[key])) {
+      fillInputs();
+      return;
+    }
+    slots = { ...slots, [key]: next };
+    void save();
+    build();
+    refresh();
+  }
+
   await loadConfig();
   toggle.checked = enabled;
   build();
@@ -256,38 +286,24 @@ export async function initCodex({ renderRow }) {
     refresh();
   });
 
-  homeInput.addEventListener('input', () => homeInput.setCustomValidity(''));
-  get('codexAddForm').addEventListener('submit', event => {
-    event.preventDefault();
-    const home = homeInput.value.trim();
-    if (!home) {
-      homeInput.focus();
-      return;
+  for (const { key } of SLOTS) {
+    const inputs = slotInputs(key);
+    for (const field of ['label', 'home']) {
+      const input = inputs[field];
+      input.addEventListener('change', () => commit(key, field, input.value));
+      input.addEventListener('keydown', event => {
+        if (event.key === 'Enter') input.blur();
+      });
     }
-    if (accounts.some(account => account.home && sameFolder(account.home, home))) {
-      homeInput.setCustomValidity('This folder is already added.');
-      homeInput.reportValidity();
-      return;
-    }
-    const name = nameInput.value.trim() || `Codex ${accounts.length + 1}`;
-    accounts = [...accounts, { home, name }];
-    homeInput.value = '';
-    nameInput.value = '';
-    void save();
-    build();
-    refresh();
-  });
-  get('codexBrowseBtn').addEventListener('click', async () => {
-    try {
-      const folder = await window.__TAURI__.dialog.open({ directory: true, title: 'Choose a Codex home folder' });
-      if (typeof folder === 'string') {
-        homeInput.value = folder;
-        homeInput.setCustomValidity('');
+    inputs.browse.addEventListener('click', async () => {
+      try {
+        const folder = await window.__TAURI__.dialog.open({ directory: true, title: 'Choose a Codex home folder' });
+        if (typeof folder === 'string') commit(key, 'home', folder);
+      } catch (error) {
+        console.warn('folder picker failed', error);
       }
-    } catch (error) {
-      console.warn('folder picker failed', error);
-    }
-  });
+    });
+  }
 
   get('settingsBtn').addEventListener('click', () => {
     const panel = get('settingsPanel');
