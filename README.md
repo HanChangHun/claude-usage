@@ -165,6 +165,18 @@ no additional browser login, cookies or API key. API-key-only authentication doe
 not provide subscription quotas. If authentication expires, sign in again through
 Codex CLI and click Refresh. A Desktop login is reused only if the CLI can access it.
 
+To show more ChatGPT accounts, keep each login in its own Codex home folder
+(`CODEX_HOME`), as T3 Code and similar tools do, and add the folder under
+**Settings → Show Codex usage**. Type the path or pick it with **Browse…**, give it
+a short name such as `Codex Team`, then click **Add**. Each account gets its own rows
+labeled with that name (`Codex Team weekly`), and its plan and email appear in
+Settings. A leading `~` means your user folder. The folder must already hold a Codex
+login; to create one, create the folder first, because Codex does not, then run
+`codex login` with `CODEX_HOME` set to it (PowerShell:
+`mkdir $HOME\.codex-team; $env:CODEX_HOME="$HOME\.codex-team"; codex login`). Accounts refresh
+one after another on the same 60-second cycle, and the folder list is saved locally.
+Usage history and the Local API keep following the default Codex login only.
+
 The backend invokes the official `codex app-server` `account/rateLimits/read`
 method with a 25-second timeout, then terminates the helper. It does not start a
 model turn or read conversation history. Credentials remain managed by Codex;

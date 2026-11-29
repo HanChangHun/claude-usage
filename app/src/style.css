@@ -531,7 +531,7 @@ html, body {
   .row .reset { flex-shrink: 0; gap: 3px; font-size: 10.5px; white-space: nowrap; }
   .row .reset svg { width: 10px; height: 10px; }
   .bar { height: 4px; }
-  .usage-content .codex-section { padding: 0 10px 6px; }
+  .usage-content .codex-section { padding: 0 10px 6px; gap: 7px; }
   .usage-content .codex-rows { gap: 7px; }
   .bottombar { padding: 4px 10px; line-height: 13px; }
   .hint { font-size: 10px; }

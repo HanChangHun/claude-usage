@@ -158,6 +158,18 @@ API 키를 입력할 필요가 없습니다. API 키 로그인만으로는 구�
 수 없습니다. Desktop 로그인은 CLI에서 해당 인증을 사용할 수 있을 때 재사용합니다.
 로그인이 만료되면 CLI에서 다시 로그인한 뒤 상단 새로고침을 눌러 주세요.
 
+다른 ChatGPT 계정도 함께 보려면 T3 Code처럼 계정마다 별도의 Codex 홈 폴더
+(`CODEX_HOME`)에 로그인한 뒤, **설정 → Show Codex usage** 아래에 그 폴더를
+추가해 주세요. 경로를 입력하거나 **Browse…**로 고르고, `Codex Team`처럼 짧은
+이름을 붙인 뒤 **Add**를 누르면 됩니다. 계정마다 그 이름이 붙은 행(`Codex Team weekly`)이
+따로 표시되고, 설정에는 계정의 요금제와 이메일이 나타납니다. 경로 앞의 `~`는
+사용자 폴더를 뜻합니다. 폴더에는 Codex 로그인이 이미 있어야 합니다. 새로 만들려면
+Codex가 폴더를 만들지 않으므로 폴더를 먼저 만들고, `CODEX_HOME`을 그 폴더로 지정한 뒤
+`codex login`을 실행해 주세요(PowerShell:
+`mkdir $HOME\.codex-team; $env:CODEX_HOME="$HOME\.codex-team"; codex login`). 여러 계정은 같은 60초 주기에
+차례로 갱신되며, 폴더 목록은 이 PC에만 저장됩니다. 사용량 기록과 Local API는
+지금처럼 기본 Codex 로그인만 다룹니다.
+
 공식 `codex app-server`의 `account/rateLimits/read`를 사용합니다. 모델 작업이나
 대화 기록 조회 없이 한도만 읽으며, 무료 한도 초기화 크레딧을 사용하지 않습니다.
 표준 npm 설치 경로와 PATH에서 실행 파일을 찾습니다. 별도 설치 경로를 쓰시면

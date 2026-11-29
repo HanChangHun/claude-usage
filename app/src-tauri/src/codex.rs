@@ -185,12 +185,42 @@ async fn receive<T: DeserializeOwned>(
     Err("Codex exited before returning usage. Check Codex CLI and retry.".into())
 }
 
+/// Resolves an optional Codex home folder (CODEX_HOME) for another ChatGPT
+/// login. A leading `~` means the user profile folder.
+fn codex_home(home: Option<String>) -> Result<Option<PathBuf>, String> {
+    let Some(home) = home.map(|home| home.trim().to_string()).filter(|home| !home.is_empty())
+    else {
+        return Ok(None);
+    };
+    let path = match home.strip_prefix('~') {
+        Some(rest) => std::env::var_os("USERPROFILE")
+            .or_else(|| std::env::var_os("HOME"))
+            .map(PathBuf::from)
+            .ok_or("Could not find your user folder for ~.")?
+            .join(rest.trim_start_matches(['/', '\\'])),
+        None => PathBuf::from(&home),
+    };
+    if !path.join("auth.json").is_file() {
+        return Err(format!(
+            "No Codex login in {home}. Sign in with CODEX_HOME set to this folder, then retry."
+        ));
+    }
+    Ok(Some(path))
+}
+
 #[tauri::command]
-pub async fn read_codex_usage() -> Result<Usage, String> {
-    let _guard = QUERY
-        .try_lock()
-        .map_err(|_| "A Codex refresh is already running.".to_string())?;
-    let result = query().await;
+pub async fn read_codex_usage(home: Option<String>) -> Result<Usage, String> {
+    let home = codex_home(home)?;
+    // Accounts refresh one after another, each in its own app-server.
+    let _guard = QUERY.lock().await;
+    let extra_account = home.is_some();
+    let result = query(home).await;
+    // History and the local API follow the default login only. Extra
+    // CODEX_HOME accounts appear in the widget alone, so their readings
+    // never interleave with the default account's history segments.
+    if extra_account {
+        return result;
+    }
     let now = crate::now_ms();
     match &result {
         Ok(usage) => {
@@ -212,8 +242,11 @@ pub async fn read_codex_usage() -> Result<Usage, String> {
     result
 }
 
-async fn query() -> Result<Usage, String> {
+async fn query(home: Option<PathBuf>) -> Result<Usage, String> {
     let mut command = Command::new(executable()?);
+    if let Some(home) = home {
+        command.env("CODEX_HOME", home);
+    }
     command
         .arg("app-server")
         .stdin(Stdio::piped())

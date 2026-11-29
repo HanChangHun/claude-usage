@@ -1,6 +1,7 @@
 .usage-content { flex: 1; min-height: 0; overflow-y: auto; }
 .usage-content .widget { overflow: visible; }
-.codex-section { padding: 0 1rem 1.1rem; }
+.codex-section { padding: 0 1rem 1.1rem; display: flex; flex-direction: column; gap: 1.1rem; }
+.codex-account:not(:has(.row)):has(.codex-status.hidden) { display: none; }
 .codex-status, .codex-help { font-size: 0.78rem; line-height: 1.5; color: var(--text-muted); }
 .codex-status { font-size: 0.74rem; overflow-wrap: anywhere; }
 .codex-status[data-state="error"] { color: var(--crit); }
@@ -29,3 +30,16 @@ button:focus-visible, input:focus-visible + .toggle-slider { outline: 2px solid 
 .account-email { min-width: 0; margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); user-select: text; }
 .settings-accounts { display: flex; flex-direction: column; gap: 0.6rem; }
 .settings-accounts:has(.account-info) { margin-bottom: 1rem; }
+#codexAccount { display: flex; flex-direction: column; gap: 0.6rem; }
+#codexAccount > div:empty { display: none; }
+.codex-folders { display: flex; flex-direction: column; gap: 0.5rem; }
+.codex-folder-list { display: flex; flex-direction: column; gap: 0.35rem; }
+.codex-folder-list:empty { display: none; }
+.codex-folder { display: flex; align-items: center; gap: 0.6rem; min-width: 0; font-size: 0.74rem; line-height: 1.5; }
+.codex-folder-name { flex-shrink: 0; color: var(--text); }
+.codex-folder-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); user-select: text; }
+.codex-folder-remove { width: 22px; height: 22px; flex-shrink: 0; font-size: 0.7rem; }
+.codex-add { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.4rem; }
+.codex-input { min-width: 0; padding: 0.42rem 0.6rem; background: var(--bg-sunk); border: 1px solid var(--border); border-radius: 6px; color: var(--text); font: inherit; font-size: 0.78rem; user-select: text; }
+.codex-input::placeholder { color: var(--text-faint); }
+.codex-input:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: 1px; }
