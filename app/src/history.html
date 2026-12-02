@@ -21,10 +21,18 @@
         <button type="button" data-provider="antigravity" aria-pressed="false" hidden>Antigravity</button>
       </div>
       <label class="history-select">Limit <select id="historyLimit" aria-label="Quota window"></select></label>
-      <label class="history-select">Range <select id="historyRange" aria-label="History range">
-        <option value="6">Past 6 hours</option><option value="24" selected>Past 24 hours</option>
-        <option value="168">7 days</option><option value="720">30 days</option><option value="2160">90 days</option>
-      </select></label>
+      <div class="history-range">
+        <label class="history-select">Range <select id="historyRange" aria-label="History range">
+          <option value="6">Past 6 hours</option><option value="24" selected>Past 24 hours</option>
+          <option value="168">7 days</option><option value="720">30 days</option><option value="2160">90 days</option>
+          <option value="custom">Custom</option>
+        </select></label>
+        <div class="history-period" role="group" aria-label="Period">
+          <input type="datetime-local" id="historyFrom" aria-label="From">
+          <span aria-hidden="true">–</span>
+          <input type="datetime-local" id="historyTo" aria-label="To">
+        </div>
+      </div>
     </div>
     <p class="history-warning hidden" id="historyWarning" role="status"></p>
     <section class="history-stats" aria-label="Recorded usage">
@@ -47,7 +55,7 @@
       <div class="history-detail" id="historyDetail" aria-live="polite">Move over the chart, or focus it and use the arrow keys, to inspect a reading.</div>
     </section>
     <footer class="history-notes">
-      <p>Recorded locally while the app is running, including in the tray. Keeps 90 days. Codex and Antigravity recording follow “Show Codex usage” and “Show Antigravity usage”.</p>
+      <p>Recorded locally while the app is running, including in the tray. Keeps 90 days. Pick a period with From and To, or drag across the chart. Codex and Antigravity recording follow “Show Codex usage” and “Show Antigravity usage”.</p>
       <p>Shared-account totals include everyone’s usage. Compare timestamps with your own sessions; this chart cannot identify who used the quota.</p>
       <p>Breaks mark missing readings, quota resets, account changes, or app restarts. No readings are filled in while the app or PC is off. Times use this PC’s time zone.</p>
     </footer>

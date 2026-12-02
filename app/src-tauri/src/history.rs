@@ -123,14 +123,19 @@ impl History {
         Ok(())
     }
 
-    fn read(&self, provider: &str, hours: i64, now: i64) -> Result<HistoryView, String> {
-        if !["claude", "codex", "codex_team", "antigravity"].contains(&provider) || ![6, 24, 168, 720, 2160].contains(&hours) {
-            return Err("Unsupported history range or provider.".into());
+    /// Reads one provider's samples from `start` to `end` (ms). A period spans
+    /// at most the kept 90 days, so a read opens at most 91 daily files.
+    fn read(&self, provider: &str, start: i64, end: i64) -> Result<HistoryView, String> {
+        if !["claude", "codex", "codex_team", "antigravity"].contains(&provider)
+            || start <= 0
+            || end <= start
+            || end - start > RETENTION_DAYS * DAY_MS
+        {
+            return Err("Unsupported history period or provider.".into());
         }
-        let start = now - hours * 3_600_000;
         let mut samples = Vec::new();
         let mut skipped = 0;
-        for day in start.div_euclid(DAY_MS)..=now.div_euclid(DAY_MS) {
+        for day in start.div_euclid(DAY_MS)..=end.div_euclid(DAY_MS) {
             let file = match fs::File::open(self.directory.join(format!("{day}.jsonl"))) {
                 Ok(file) => file,
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
@@ -142,7 +147,7 @@ impl History {
                     continue;
                 }
                 match serde_json::from_str::<Sample>(&line) {
-                    Ok(s) if s.provider == provider && s.ts >= start && s.ts <= now => {
+                    Ok(s) if s.provider == provider && s.ts >= start && s.ts <= end => {
                         samples.push(s)
                     }
                     Ok(_) => {}
@@ -157,7 +162,7 @@ impl History {
         Ok(HistoryView {
             samples,
             start,
-            end: now,
+            end,
             warning,
         })
     }
@@ -191,14 +196,18 @@ pub struct HistoryView {
 }
 
 #[tauri::command]
-pub async fn read_usage_history(provider: String, hours: i64) -> Result<HistoryView, String> {
+pub async fn read_usage_history(
+    provider: String,
+    start: i64,
+    end: i64,
+) -> Result<HistoryView, String> {
     tauri::async_runtime::spawn_blocking(move || {
         STORE
             .get()
             .ok_or("Usage history is not initialized.")?
             .lock()
             .map_err(|_| "Usage history is unavailable.")?
-            .read(&provider, hours, crate::now_ms())
+            .read(&provider, start, end)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -255,7 +264,7 @@ mod tests {
                 now + 2 * INTERVAL_MS,
             )
             .unwrap();
-        let view = restarted.read("codex", 24, now + 2 * INTERVAL_MS).unwrap();
+        let view = restarted.read("codex", now - DAY_MS, now + 2 * INTERVAL_MS).unwrap();
         assert_eq!(view.samples.len(), 3);
         assert_eq!(view.samples[0].segment, view.samples[1].segment);
         assert_ne!(view.samples[1].segment, view.samples[2].segment);
@@ -275,13 +284,13 @@ mod tests {
         s.record("codex", None, &rows(12.0), now + 2 * INTERVAL_MS)
             .unwrap();
         s.record("claude", Some("org"), &[], now).unwrap();
-        let view = s.read("codex", 24, now + 2 * INTERVAL_MS).unwrap();
+        let view = s.read("codex", now - DAY_MS, now + 2 * INTERVAL_MS).unwrap();
         assert_eq!(view.samples.len(), 4);
         assert!(view
             .samples
             .windows(2)
             .all(|pair| pair[0].segment != pair[1].segment));
-        assert!(s.read("claude", 24, now).unwrap().samples.is_empty());
+        assert!(s.read("claude", now - DAY_MS, now).unwrap().samples.is_empty());
         fs::remove_dir_all(s.directory).unwrap();
     }
     #[test]
@@ -293,13 +302,13 @@ mod tests {
             .unwrap();
         s.record("codex", Some("personal"), &rows(11.0), now + INTERVAL_MS)
             .unwrap();
-        let personal = s.read("codex", 24, now + INTERVAL_MS).unwrap();
-        let team = s.read("codex_team", 24, now + INTERVAL_MS).unwrap();
+        let personal = s.read("codex", now - DAY_MS, now + INTERVAL_MS).unwrap();
+        let team = s.read("codex_team", now - DAY_MS, now + INTERVAL_MS).unwrap();
         assert_eq!(personal.samples.len(), 2);
         assert_eq!(personal.samples[0].segment, personal.samples[1].segment);
         assert_eq!(team.samples.len(), 1);
         assert_eq!(team.samples[0].windows[0].used_percent, 50.0);
-        assert!(s.read("antigravity", 24, now).unwrap().samples.is_empty());
+        assert!(s.read("antigravity", now - DAY_MS, now).unwrap().samples.is_empty());
         fs::remove_dir_all(s.directory).unwrap();
     }
     #[test]
@@ -311,13 +320,14 @@ mod tests {
         fs::write(s.directory.join("keep.txt"), "unrelated").unwrap();
         fs::write(s.directory.join("20000.jsonl"), "{partial").unwrap();
         s.record("claude", Some("org"), &rows(2.0), now).unwrap();
-        let view = s.read("claude", 2160, now).unwrap();
+        let view = s.read("claude", now - 90 * DAY_MS, now).unwrap();
         assert_eq!(view.samples.len(), 1);
         assert!(view.warning.is_some());
         assert!(!s.directory.join("19909.jsonl").exists());
         assert!(s.directory.join("keep.txt").exists());
-        assert!(s.read("../other", 24, now).is_err());
-        assert!(s.read("claude", 99999, now).is_err());
+        assert!(s.read("../other", now - DAY_MS, now).is_err());
+        assert!(s.read("claude", now - 91 * DAY_MS, now).is_err());
+        assert!(s.read("claude", now, now - 1).is_err());
         fs::remove_dir_all(s.directory).unwrap();
     }
 }

@@ -59,10 +59,12 @@ Gear icon, top right:
 
 Open Settings and click the small three-bar icon at the bottom. A separate window
 shows Claude, enabled Codex (each account on its own button) and enabled
-Antigravity quota history, with a limit selector and ranges
-from 6 hours to 90 days. Switch between usage percentage and the increase in
-percentage points; hover over the chart, or focus it and use the arrow keys, for
-exact local timestamps.
+Antigravity quota history, with a limit selector. Pick a range from 6 hours to
+90 days, or any period up to 90 days with the From and To fields or by dragging
+across the chart. Switch between usage percentage and the rise in percentage
+points, which is added up per 15 minutes, hour, 6 hours, day or more to fit the
+period. Hover over the chart, or focus it and use the arrow keys, for exact local
+timestamps.
 
 The existing minute-by-minute refresh supplies one successful reading in each
 five-minute interval. There are no extra provider requests. Recording continues

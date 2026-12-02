@@ -1,6 +1,31 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { seriesFor, nearestPoint, SAMPLE_MS } from '../app/src/history-data.js';
+import { seriesFor, nearestPoint, SAMPLE_MS, binSize, tickStep, boundaries, binRises } from '../app/src/history-data.js';
+
+const HOUR = 3_600_000, DAY = 24 * HOUR;
+
+test('histogram bins and time labels follow the range length', () => {
+  assert.deepEqual([6, 24, 168, 720, 2160].map(hours => binSize(hours * HOUR) / 60_000),
+    [15, 60, 360, 1440, 4320]);
+  assert.deepEqual([6, 24, 168, 720, 2160].map(hours => tickStep(hours * HOUR) / 60_000),
+    [60, 360, 1440, 10080, 20160]);
+});
+
+test('time labels and bins start on clock boundaries', () => {
+  const end = new Date(2026, 11, 2, 19, 53).getTime();
+  const ticks = boundaries(end - DAY, end, 6 * HOUR).filter(ts => ts >= end - DAY);
+  assert.deepEqual(ticks.map(ts => new Date(ts).getHours()), [0, 6, 12, 18]);
+  assert.ok(ticks.every(ts => new Date(ts).getMinutes() === 0));
+});
+
+test('bins add up comparable rises and leave gaps empty', () => {
+  const t0 = new Date(2026, 11, 2, 10, 0).getTime();
+  const at = (minutes, value) => ({ ts: t0 + minutes * 60_000, segment: 'a',
+    windows: [{ id: 'weekly', used_percent: value, resets_at: '2026-12-09T00:00:00Z' }] });
+  const points = seriesFor([at(0, 40), at(5, 41), at(10, 43), at(65, 43), at(70, 44)], 'weekly');
+  const bins = binRises(points, t0, t0 + 3 * HOUR, HOUR);
+  assert.deepEqual(bins.map(bin => [bin.rise, bin.readings]), [[3, 2], [1, 1], [null, 0], [null, 0]]);
+});
 
 const start = Date.parse('2026-11-27T10:00:00Z');
 const reset = '2026-12-01T00:00:00Z';

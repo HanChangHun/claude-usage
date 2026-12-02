@@ -9,7 +9,9 @@ html:has(> .history-page) { height: auto; min-height: 100%; overflow: auto; }
 .segmented button { font: inherit; font-size: 12px; color: var(--text-muted); background: transparent; border: 0; border-radius: 5px; padding: 7px 12px; cursor: pointer; white-space: nowrap; }
 .segmented button[aria-pressed="true"] { color: var(--text); background: var(--border); }
 .history-select { color: var(--text-muted); font-size: 11px; display: flex; align-items: center; gap: 7px; }
-.history-select:last-child { margin-left: auto; }
+.history-range { margin-left: auto; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.history-period { display: inline-flex; align-items: center; gap: 6px; color: var(--text-muted); font-size: 12px; }
+.history-period input { font: inherit; font-size: 12px; color: var(--text); background: var(--card); border: 1px solid var(--border); border-radius: 6px; padding: 7px 8px; color-scheme: dark; }
 .history-select select { font: inherit; font-size: 12px; color: var(--text); background: var(--card); border: 1px solid var(--border); border-radius: 6px; padding: 8px; max-width: 210px; }
 .history-stats { display: grid; grid-template-columns: 1fr 1.4fr 1fr; gap: 20px; padding: 26px 0; }
 .history-stats span { font-size: 11px; color: var(--text-muted); }
@@ -19,11 +21,14 @@ html:has(> .history-page) { height: auto; min-height: 100%; overflow: auto; }
 .history-chart-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .history-chart-heading h2 { font-size: 13px; font-weight: 500; }
 .history-plot { position: relative; margin-top: 18px; }
-#historyChart { display: block; width: 100%; overflow: visible; }
+#historyChart { display: block; width: 100%; overflow: visible; cursor: crosshair; user-select: none; touch-action: none; }
 #historyChart text { fill: var(--text-muted); font-size: 11px; font-family: inherit; }
 .chart-grid { stroke: var(--border); stroke-width: 1; }
 .chart-line { fill: none; stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
 .chart-point, .chart-bar { fill: var(--accent); }
+.chart-bar.zero { fill: var(--text-muted); opacity: 0.5; }
+.chart-band { fill: var(--text); opacity: 0.07; }
+.chart-drag { fill: var(--accent); opacity: 0.18; }
 .history-page[data-provider^="codex"] { --accent: #B5B9DF; }
 .history-page[data-provider="antigravity"] { --accent: #8CC7BE; }
 .chart-cursor { stroke: var(--text-muted); stroke-width: 1; stroke-dasharray: 3 4; }
@@ -34,11 +39,12 @@ html:has(> .history-page) { height: auto; min-height: 100%; overflow: auto; }
 .history-notes p + p { margin-top: 6px; }
 .history-warning { margin-top: 12px; color: var(--warn); font-size: 12px; }
 .history-page :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+#historyChart:focus:not(:focus-visible) { outline: none; }
 @media (max-width: 650px) {
   .history-app { padding: 18px; }
   .history-header { margin-bottom: 16px; }
   .history-controls { gap: 8px; }
-  .history-select:last-child { margin-left: 0; }
+  .history-range { margin-left: 0; }
   .history-select select { max-width: 175px; }
   .history-stats { gap: 12px; padding: 20px 0; }
   .history-stats strong { font-size: 25px; }
