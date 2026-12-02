@@ -124,7 +124,7 @@ impl History {
     }
 
     fn read(&self, provider: &str, hours: i64, now: i64) -> Result<HistoryView, String> {
-        if !["claude", "codex"].contains(&provider) || ![6, 24, 168, 720, 2160].contains(&hours) {
+        if !["claude", "codex", "codex_team"].contains(&provider) || ![6, 24, 168, 720, 2160].contains(&hours) {
             return Err("Unsupported history range or provider.".into());
         }
         let start = now - hours * 3_600_000;
@@ -282,6 +282,23 @@ mod tests {
             .windows(2)
             .all(|pair| pair[0].segment != pair[1].segment));
         assert!(s.read("claude", 24, now).unwrap().samples.is_empty());
+        fs::remove_dir_all(s.directory).unwrap();
+    }
+    #[test]
+    fn team_account_keeps_its_own_history() {
+        let mut s = store();
+        let now = 20_000 * DAY_MS;
+        s.record("codex", Some("personal"), &rows(10.0), now).unwrap();
+        s.record("codex_team", Some("team"), &rows(50.0), now + 1000)
+            .unwrap();
+        s.record("codex", Some("personal"), &rows(11.0), now + INTERVAL_MS)
+            .unwrap();
+        let personal = s.read("codex", 24, now + INTERVAL_MS).unwrap();
+        let team = s.read("codex_team", 24, now + INTERVAL_MS).unwrap();
+        assert_eq!(personal.samples.len(), 2);
+        assert_eq!(personal.samples[0].segment, personal.samples[1].segment);
+        assert_eq!(team.samples.len(), 1);
+        assert_eq!(team.samples[0].windows[0].used_percent, 50.0);
         fs::remove_dir_all(s.directory).unwrap();
     }
     #[test]

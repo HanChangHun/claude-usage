@@ -58,7 +58,8 @@ Gear icon, top right:
 ### Usage history
 
 Open Settings and click the small three-bar icon at the bottom. A separate window
-shows Claude and enabled Codex quota history, with a limit selector and ranges
+shows Claude and enabled Codex quota history (each Codex account on its own
+button), with a limit selector and ranges
 from 6 hours to 90 days. Switch between usage percentage and the increase in
 percentage points; hover or use the slider for exact local timestamps.
 
@@ -185,8 +186,9 @@ login; to create one, create the folder first, because Codex does not, then run
 `codex login` with `CODEX_HOME` set to it (PowerShell:
 `mkdir $HOME\.codex-team; $env:CODEX_HOME="$HOME\.codex-team"; codex login`). Both
 accounts refresh one after another on the same 60-second cycle, and each account's
-plan and email appear in Settings. Usage history and the Local API follow the
-Personal account only.
+plan and email appear in Settings. Usage history keeps each account apart, with
+its own button in the history window. The Local API follows the Personal account
+only.
 
 The Codex toggle and both accounts live in
 `%APPDATA%\io.github.hanchanghun.claude-usage\codex-accounts.json`, so a script can

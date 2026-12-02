@@ -262,13 +262,23 @@ pub async fn read_codex_usage(home: Option<String>, primary: bool) -> Result<Usa
     // Accounts refresh one after another, each in its own app-server.
     let _guard = QUERY.lock().await;
     let result = query(home).await;
-    // History and the local API follow the Personal account only. The Team
-    // account appears in the widget alone, so its readings never interleave
-    // with the Personal account's history segments.
+    let now = crate::now_ms();
+    // The local API follows the Personal account only. Usage history keeps the
+    // Team account under its own provider key, so the two logins never share
+    // history segments.
     if !primary {
+        if let Ok(usage) = &result {
+            if snapshot::current()[1].status != Status::Disabled {
+                crate::history::record(
+                    "codex_team",
+                    usage.account.as_ref().and_then(|a| a.email.as_deref()),
+                    &usage.windows(),
+                    now,
+                );
+            }
+        }
         return result;
     }
-    let now = crate::now_ms();
     match &result {
         Ok(usage) => {
             let windows = usage.windows();

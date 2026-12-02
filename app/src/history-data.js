@@ -2,6 +2,9 @@
 // Missing samples, resets and decreases must never look like consumption.
 export const SAMPLE_MS = 5 * 60 * 1000;
 export const MAX_GAP_MS = 8 * 60 * 1000;
+// Each poll reports the same reset a little differently: claude.ai moves it by
+// fractions of a second, Codex by a second. A new quota cycle moves it by hours.
+export const RESET_TOLERANCE_MS = 5 * 60 * 1000;
 
 export function seriesFor(samples, id) {
   let previous = null;
@@ -15,8 +18,8 @@ export function seriesFor(samples, id) {
       reset: row.resets_at ? Date.parse(row.resets_at) : NaN, delta: null, connected: false };
     if (previous) {
       const elapsed = point.ts - previous.ts;
-      const sameCycle = Number.isFinite(point.reset) && point.reset === previous.reset
-        && point.reset > point.ts;
+      const sameCycle = Number.isFinite(point.reset) && Number.isFinite(previous.reset)
+        && Math.abs(point.reset - previous.reset) <= RESET_TOLERANCE_MS && point.reset > point.ts;
       point.connected = elapsed > 0 && elapsed <= MAX_GAP_MS
         && point.segment === previous.segment && sameCycle && point.value >= previous.value;
       if (point.connected) point.delta = point.value - previous.value;

@@ -23,6 +23,18 @@ test('gaps, account changes and quota resets cannot be counted as consumption', 
   }
 });
 
+test('small shifts in the reported reset time keep the same quota cycle', () => {
+  // Real claude.ai readings: the reset moves by fractions of a second between polls.
+  const at = (index, value, resets_at) => sample(index, value, { windows: [{ id: 'weekly', used_percent: value, resets_at }] });
+  const points = seriesFor([
+    at(0, 94, '2026-12-01T00:00:00.030700+00:00'),
+    at(1, 94, '2026-11-30T23:59:59.789179+00:00'),
+    at(2, 95, '2026-12-01T00:00:01Z'),
+  ], 'weekly');
+  assert.deepEqual(points.map(p => p.delta), [null, 0, 1]);
+  assert.deepEqual(points.map(p => p.connected), [false, true, true]);
+});
+
 test('absent limits and expired cycles do not produce an interpolated line', () => {
   const missing = seriesFor([sample(0, 40), sample(0.5, 0, { windows: [] }), sample(1, 45)], 'weekly');
   assert.equal(missing.length, 2);

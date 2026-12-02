@@ -87,5 +87,9 @@ Use actual five-minute observations, a stepped percentage line, and optional
 percentage-point change bars. Never smooth, backfill, join different account
 segments, or count a quota reset as consumption. Exact local timestamps must be
 available through both pointer inspection and a keyboard-accessible slider.
+A Team Codex account, when set, gets its own provider button named after its
+label and its own history, in the same lavender. Two readings belong to one
+quota cycle when their reported reset times differ by at most 5 minutes, since
+each poll reports the same reset a little differently.
 Shared-account attribution is not inferred. Identity remains in memory; stored
 history contains only quota rows, times, provider names, and opaque segments.

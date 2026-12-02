@@ -1,10 +1,14 @@
 import { seriesFor, nearestPoint, SAMPLE_MS } from './history-data.js';
+import { parseCodexConfig } from './codex.js';
 
 const $ = id => document.getElementById(id);
 const NS = 'http://www.w3.org/2000/svg';
 const fmt = value => new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(value);
 const dateTime = ts => new Date(ts).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
 let provider = localStorage.getItem('codex-usage-enabled') === 'true' ? 'codex' : 'claude';
+// Button and limit names; the Codex ones follow codex-accounts.json.
+const names = { claude: 'Claude', codex: 'Codex', codex_team: 'Codex Team' };
+const isCodex = () => provider.startsWith('codex');
 let mode = 'usage', data = null, points = [], sequence = 0;
 let xScale, yScale, selected = null;
 
@@ -85,11 +89,11 @@ function render() {
   }
   selected = svg('g', { 'aria-hidden': 'true' });
   chart.append(selected);
-  chart.setAttribute('aria-label', `${provider}, ${$('historyLimit').selectedOptions[0]?.textContent || 'quota'}, ${points.length} readings. ${mode === 'usage' ? 'Percentage used' : 'Increase in percentage points'}. Use the slider for details.`);
+  chart.setAttribute('aria-label', `${names[provider]}, ${$('historyLimit').selectedOptions[0]?.textContent || 'quota'}, ${points.length} readings. ${mode === 'usage' ? 'Percentage used' : 'Increase in percentage points'}. Use the slider for details.`);
   const empty = $('historyEmpty');
   empty.classList.toggle('hidden', points.length > 0 && (mode === 'usage' || comparable.length > 0));
   empty.textContent = points.length ? 'A change needs two readings from the same quota cycle, without a gap.'
-    : `No ${provider === 'codex' ? 'Codex' : 'Claude'} readings in this range yet. Recording starts with a successful quota refresh.${provider === 'codex' ? ' Enable Show Codex usage in Settings.' : ''}`;
+    : `No ${names[provider]} readings in this range yet. Recording starts with a successful quota refresh.${isCodex() ? ' Enable Show Codex usage in Settings.' : ''}`;
   $('historyScrubber').disabled = !points.length;
   $('historyScrubber').max = Math.max(0, points.length - 1);
   $('historyDetail').textContent = 'Move over the chart or use the slider to inspect a reading.';
@@ -107,10 +111,13 @@ async function refresh() {
     const windows = new Map();
     result.samples.forEach(sample => sample.windows.forEach(row => windows.set(row.id, row.label)));
     limit.replaceChildren(...Array.from(windows, ([id, label]) => {
-      const option = document.createElement('option'); option.value = id; option.textContent = label; return option;
+      const option = document.createElement('option'); option.value = id;
+      option.textContent = isCodex() ? label.replace(/^Codex\b/, names[provider]) : label;
+      return option;
     }));
+    const fallback = isCodex() ? 'weekly' : 'weekly_all';
     if (windows.has(previous)) limit.value = previous;
-    else if (windows.has(provider === 'codex' ? 'weekly' : 'weekly_all')) limit.value = provider === 'codex' ? 'weekly' : 'weekly_all';
+    else if (windows.has(fallback)) limit.value = fallback;
     limit.disabled = !windows.size;
     $('historyWarning').textContent = result.warning || '';
     $('historyWarning').classList.toggle('hidden', !result.warning);
@@ -151,6 +158,22 @@ $('historyChart').addEventListener('pointermove', event => {
   const ts = data.start + (x - 48) / 760 * (data.end - data.start);
   showDetail(nearestPoint(points, ts));
 });
+// The Team button appears only while a Team account is set in codex-accounts.json.
+async function loadAccounts() {
+  try {
+    const file = await window.__TAURI__.core.invoke('read_codex_config');
+    if (file?.text == null) return;
+    const { personal, team } = parseCodexConfig(file.text);
+    names.codex = personal.label;
+    names.codex_team = team.label;
+    const teamButton = document.querySelector('button[data-provider="codex_team"]');
+    document.querySelector('button[data-provider="codex"]').textContent = names.codex;
+    teamButton.textContent = names.codex_team;
+    teamButton.hidden = !team.home;
+  } catch { /* keep the default names; Team stays hidden */ }
+}
+
+await loadAccounts();
 setPressed('provider', provider);
 void refresh();
 setInterval(() => { if (!document.hidden) void refresh(); }, 60_000);

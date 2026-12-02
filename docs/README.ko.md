@@ -176,7 +176,7 @@ API 키를 입력할 필요가 없습니다. API 키 로그인만으로는 구�
 폴더로 지정한 뒤 `codex login`을 실행해 주세요(PowerShell:
 `mkdir $HOME\.codex-team; $env:CODEX_HOME="$HOME\.codex-team"; codex login`). 두 계정은
 같은 60초 주기에 차례로 갱신되고, 설정에는 계정마다 요금제와 이메일이 나타납니다.
-사용량 기록과 Local API는 Personal 계정만 다룹니다.
+사용량 기록은 계정마다 따로 남고, 기록 창에서 계정별 버튼으로 나눠 볼 수 있습니다. Local API는 Personal 계정만 다룹니다.
 
 Codex 표시 여부와 두 계정 설정은
 `%APPDATA%\io.github.hanchanghun.claude-usage\codex-accounts.json`에 저장되므로,

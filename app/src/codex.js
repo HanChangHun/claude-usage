@@ -12,7 +12,7 @@ const WINDOWS = [
 // The widget tracks at most two ChatGPT logins, each read from a Codex home
 // folder (CODEX_HOME). Personal is always shown; an empty home means the
 // default Codex login. Team is optional and stays off while its home is empty.
-// Usage history and the local API follow the Personal account.
+// Usage history keeps each account apart; the local API follows Personal.
 // Codex settings are kept in codex-accounts.json in the app's settings folder,
 // so they can also be written by hand or by a script:
 //   { "enabled": true,
