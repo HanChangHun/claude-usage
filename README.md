@@ -58,8 +58,8 @@ Gear icon, top right:
 ### Usage history
 
 Open Settings and click the small three-bar icon at the bottom. A separate window
-shows Claude and enabled Codex quota history (each Codex account on its own
-button), with a limit selector and ranges
+shows Claude, enabled Codex (each account on its own button) and enabled
+Antigravity quota history, with a limit selector and ranges
 from 6 hours to 90 days. Switch between usage percentage and the increase in
 percentage points; hover or use the slider for exact local timestamps.
 
@@ -234,7 +234,8 @@ for a custom path, set `ANTIGRAVITY_USAGE_CLI` before launching the widget.
 and the top refresh button, tray Refresh now and the Local API's `refresh` run it
 at most once every 30 seconds. After a sign-in error, background refreshes stop
 running `agy` until you refresh by hand. If `agy` ever answers `/usage` with a
-model turn, the widget stops running it until restart.
+model turn, the widget stops running it until restart. Usage history records only
+the readings `agy` actually returns, about one every 5 minutes.
 
 Versions 0.5.1–0.7.x removed this feature because Google's Antigravity FAQ then
 said wrapping headless `agy -p` inside third-party apps was not supported on

@@ -10,7 +10,7 @@ use std::{
     ffi::OsString,
     path::PathBuf,
     process::Stdio,
-    sync::atomic::{AtomicBool, Ordering},
+    sync::atomic::{AtomicBool, AtomicU64, Ordering},
     time::Duration,
 };
 use tokio::{
@@ -23,6 +23,9 @@ static QUERY: Mutex<Option<Reading>> = Mutex::const_new(None);
 /// Set when agy answered `/usage` with a model turn; agy is not run again
 /// until the widget restarts.
 static STOPPED: AtomicBool = AtomicBool::new(false);
+/// agy reports no account, so usage history cannot tell logins apart. Every
+/// sign-in error starts a new history segment instead.
+static LOGIN_EPOCH: AtomicU64 = AtomicU64::new(0);
 
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_STDOUT_BYTES: usize = 1024 * 1024;
@@ -349,9 +352,24 @@ pub async fn read_antigravity_usage(manual: bool) -> Result<Usage, String> {
         result,
     };
     record(&reading);
+    record_history(&reading);
     let result = reading.result.clone();
     *last = Some(reading);
     result
+}
+
+/// Usage history keeps only fresh agy readings, never the cached one.
+fn record_history(reading: &Reading) {
+    match &reading.result {
+        Ok(usage) if snapshot::current()[2].status != Status::Disabled => {
+            let identity = format!("agy-{}", LOGIN_EPOCH.load(Ordering::SeqCst));
+            crate::history::record("antigravity", Some(&identity), &usage.windows(), reading.at_ms);
+        }
+        Err(message) if message == SIGN_IN => {
+            LOGIN_EPOCH.fetch_add(1, Ordering::SeqCst);
+        }
+        _ => {}
+    }
 }
 
 fn record(reading: &Reading) {

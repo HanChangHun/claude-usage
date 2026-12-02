@@ -18,6 +18,7 @@
         <button type="button" data-provider="claude" aria-pressed="true">Claude</button>
         <button type="button" data-provider="codex" aria-pressed="false">Codex</button>
         <button type="button" data-provider="codex_team" aria-pressed="false" hidden>Codex Team</button>
+        <button type="button" data-provider="antigravity" aria-pressed="false" hidden>Antigravity</button>
       </div>
       <label class="history-select">Limit <select id="historyLimit" aria-label="Quota window"></select></label>
       <label class="history-select">Range <select id="historyRange" aria-label="History range">
@@ -47,7 +48,7 @@
       <div class="history-detail" id="historyDetail" aria-live="polite">Move over the chart or use the slider to inspect a reading.</div>
     </section>
     <footer class="history-notes">
-      <p>Recorded locally while the app is running, including in the tray. Keeps 90 days. Codex recording follows “Show Codex usage”.</p>
+      <p>Recorded locally while the app is running, including in the tray. Keeps 90 days. Codex and Antigravity recording follow “Show Codex usage” and “Show Antigravity usage”.</p>
       <p>Shared-account totals include everyone’s usage. Compare timestamps with your own sessions; this chart cannot identify who used the quota.</p>
       <p>Breaks mark missing readings, quota resets, account changes, or app restarts. No readings are filled in while the app or PC is off. Times use this PC’s time zone.</p>
     </footer>

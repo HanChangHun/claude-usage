@@ -124,7 +124,7 @@ impl History {
     }
 
     fn read(&self, provider: &str, hours: i64, now: i64) -> Result<HistoryView, String> {
-        if !["claude", "codex", "codex_team"].contains(&provider) || ![6, 24, 168, 720, 2160].contains(&hours) {
+        if !["claude", "codex", "codex_team", "antigravity"].contains(&provider) || ![6, 24, 168, 720, 2160].contains(&hours) {
             return Err("Unsupported history range or provider.".into());
         }
         let start = now - hours * 3_600_000;
@@ -299,6 +299,7 @@ mod tests {
         assert_eq!(personal.samples[0].segment, personal.samples[1].segment);
         assert_eq!(team.samples.len(), 1);
         assert_eq!(team.samples[0].windows[0].used_percent, 50.0);
+        assert!(s.read("antigravity", 24, now).unwrap().samples.is_empty());
         fs::remove_dir_all(s.directory).unwrap();
     }
     #[test]

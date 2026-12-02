@@ -7,7 +7,7 @@ const fmt = value => new Intl.NumberFormat(undefined, { maximumFractionDigits: 2
 const dateTime = ts => new Date(ts).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
 let provider = localStorage.getItem('codex-usage-enabled') === 'true' ? 'codex' : 'claude';
 // Button and limit names; the Codex ones follow codex-accounts.json.
-const names = { claude: 'Claude', codex: 'Codex', codex_team: 'Codex Team' };
+const names = { claude: 'Claude', codex: 'Codex', codex_team: 'Codex Team', antigravity: 'Antigravity' };
 const isCodex = () => provider.startsWith('codex');
 let mode = 'usage', data = null, points = [], sequence = 0;
 let xScale, yScale, selected = null;
@@ -93,7 +93,8 @@ function render() {
   const empty = $('historyEmpty');
   empty.classList.toggle('hidden', points.length > 0 && (mode === 'usage' || comparable.length > 0));
   empty.textContent = points.length ? 'A change needs two readings from the same quota cycle, without a gap.'
-    : `No ${names[provider]} readings in this range yet. Recording starts with a successful quota refresh.${isCodex() ? ' Enable Show Codex usage in Settings.' : ''}`;
+    : `No ${names[provider]} readings in this range yet. Recording starts with a successful quota refresh.${isCodex() ? ' Enable Show Codex usage in Settings.'
+      : provider === 'antigravity' ? ' Enable Show Antigravity usage in Settings.' : ''}`;
   $('historyScrubber').disabled = !points.length;
   $('historyScrubber').max = Math.max(0, points.length - 1);
   $('historyDetail').textContent = 'Move over the chart or use the slider to inspect a reading.';
@@ -115,7 +116,7 @@ async function refresh() {
       option.textContent = isCodex() ? label.replace(/^Codex\b/, names[provider]) : label;
       return option;
     }));
-    const fallback = isCodex() ? 'weekly' : 'weekly_all';
+    const fallback = provider === 'claude' ? 'weekly_all' : 'weekly';
     if (windows.has(previous)) limit.value = previous;
     else if (windows.has(fallback)) limit.value = fallback;
     limit.disabled = !windows.size;
@@ -174,6 +175,9 @@ async function loadAccounts() {
 }
 
 await loadAccounts();
+// Antigravity appears while its widget toggle is on.
+document.querySelector('button[data-provider="antigravity"]').hidden =
+  localStorage.getItem('antigravity-usage-enabled') !== 'true';
 setPressed('provider', provider);
 void refresh();
 setInterval(() => { if (!document.hidden) void refresh(); }, 60_000);
