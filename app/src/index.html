@@ -59,6 +59,11 @@
 
     <section class="codex-section hidden" id="codexSection" aria-label="Codex usage"></section>
 
+    <section class="codex-section antigravity-section hidden" id="antigravitySection" aria-label="Antigravity usage">
+      <div class="codex-rows antigravity-rows" id="antigravityRows"></div>
+      <p class="codex-status antigravity-status hidden" id="antigravityStatus" role="status" aria-live="polite"></p>
+    </section>
+
     <div class="signin-bar hidden" id="signinBar">
       <span>Signed out of claude.ai</span>
       <button class="settings-btn primary" id="signinBarBtn" type="button">Sign in</button>
@@ -93,6 +98,14 @@
         </div>
         <p class="codex-help codex-config-note" id="codexConfigNote" role="status" aria-live="polite"></p>
       </div>
+      <div class="settings-row">
+        <label class="toggle">
+          <input type="checkbox" id="antigravityToggle">
+          <span class="toggle-slider"></span>
+          <span class="toggle-label">Show Antigravity usage</span>
+        </label>
+      </div>
+      <p class="codex-help">Uses your Antigravity CLI (agy) Google login and checks it every 5 minutes.</p>
       <div class="settings-row">
         <label class="toggle">
           <input type="checkbox" id="localApiToggle">

@@ -140,9 +140,13 @@ cd app
 
 MIT © 2026 Han Changhun
 
-## Antigravity 配额（v0.5.1 已移除）
+## 可选 Antigravity 配额
 
-0.4.x–0.5.0 会在后台运行 `agy --print /usage` 来显示 Antigravity (`agy`) 的 Gemini 配额。Google 的 Antigravity FAQ 说明，无头模式 `agy -p` 面向直接脚本和 CI，消费者方案不支持在第三方应用中封装 `agy`，并可能导致账号被停用。只读的配额查询同样属于此类，因此 v0.5.1 移除了该功能，不再运行 `agy`。为保持兼容，本地 API 仍以 `disabled` 状态返回 `antigravity` 条目。
+开启 **Settings → Show Antigravity usage** 即可在小工具中显示 Antigravity (`agy`) 的 **Gemini session (5h)** 与 **Gemini weekly** 已用百分比和重置倒计时，忽略单独的 Claude/GPT 模型池。默认关闭，关闭后清除显示并停止运行 `agy`。
+
+先安装 Antigravity CLI (`agy`) 并使用 Google 账号登录一次。小工具以无头模式运行未经修改的官方 CLI：`AGY_CLI_DISABLE_AUTO_UPDATE=true` 下调用 `agy --print /usage --output-format json`（30 秒超时，不消耗模型轮次或 Token），不读取 `agy` 凭据，也不直接请求 Google。如需自定义路径可设置环境变量 `ANTIGRAVITY_USAGE_CLI`。后台刷新在 5 分钟内复用上次结果，手动刷新、托盘 Refresh now 与本地 API 的 `refresh` 最多每 30 秒运行一次；登录失败后，后台刷新在手动刷新前不再运行 `agy`。
+
+0.5.1–0.7.x 曾因当时的 Antigravity FAQ 称消费者方案不支持第三方应用封装无头 `agy -p` 而移除此功能。2026-12-01，Google 修改了 [Antigravity 附加条款](https://antigravity.google/terms) 第 6 条与 [FAQ](https://antigravity.google/docs/faq)，明确允许通过受支持的接口（包括无头 CLI）运行未经修改的 Antigravity；在其他软件中使用其 OAuth 令牌、调用内部 API、共享账号仍被禁止。
 
 ## 本地 API 与 CLI（供脚本和智能体使用）
 

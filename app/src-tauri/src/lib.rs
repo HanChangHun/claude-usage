@@ -1,5 +1,6 @@
 #[cfg(target_os = "windows")]
 mod alt_tab;
+mod antigravity;
 mod claude_account;
 pub mod cli;
 mod codex;
@@ -280,6 +281,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             open_usage_history,
             history::read_usage_history,
+            antigravity::read_antigravity_usage,
             codex::read_codex_usage,
             codex::read_codex_config,
             codex::write_codex_config,
@@ -322,7 +324,7 @@ async fn open_usage_history(app: AppHandle) -> Result<(), String> {
 #[tauri::command]
 fn set_provider_tracking(provider: String, enabled: bool) -> Result<(), String> {
     match snapshot::Provider::parse(&provider) {
-        Some(p @ snapshot::Provider::Codex) => {
+        Some(p @ (snapshot::Provider::Codex | snapshot::Provider::Antigravity)) => {
             snapshot::set_tracked(p, enabled);
             Ok(())
         }
@@ -584,6 +586,9 @@ fn reject_org_id(app: &AppHandle, org_id: &str) {
 async fn fetch_usage(app: &AppHandle, from_poll: bool) {
     let generation = app.state::<SessionGeneration>().0.load(Ordering::SeqCst);
     let _ = app.emit_to("main", "codex-refresh", ());
+    // The payload tells the Antigravity reader whether a person asked for this
+    // refresh; background polls reuse its last reading for a few minutes.
+    let _ = app.emit_to("main", "antigravity-refresh", !from_poll);
     let claude = match app.get_webview_window("claude") {
         Some(w) => w,
         None => return,

@@ -210,15 +210,36 @@ Windows native CLI and standard npm installations are discovered automatically;
 for a custom install, set `CODEX_USAGE_CLI` to the native `codex.exe` path before
 launching the widget. Missing windows are shown as unavailable, not 0%.
 
-## Antigravity usage (removed in v0.5.1)
+## Optional Antigravity usage
 
-Versions 0.4.x–0.5.0 could show Antigravity (`agy`) Gemini limits by running
-`agy --print /usage` in the background. Google's Antigravity FAQ says headless
-`agy -p` is meant for direct scripting and CI, and that wrapping `agy` inside
-third-party apps is not supported on consumer plans and can lead to account
-suspension. Even a read-only quota check falls under that, so v0.5.1 removes the
-feature and never runs `agy`. The Local API still reports an `antigravity` entry
-with status `disabled` so existing scripts keep working.
+Enable **Settings → Show Antigravity usage** to add Antigravity (`agy`) Gemini
+subscription limits to the widget. It shows **Gemini session (5h)** and
+**Gemini weekly** used percentages with reset countdowns in the same style as
+Claude and Codex, and omits the separate Claude and GPT model pool. It is off by
+default; turning it off clears the rows and stops running `agy`.
+
+Install the Antigravity CLI (`agy`) and sign in with your Google account once.
+The widget runs the official, unmodified CLI in headless mode,
+`agy --print /usage --output-format json`, with `AGY_CLI_DISABLE_AUTO_UPDATE=true`
+and a 30-second timeout. That command answers locally with zero model turns and
+zero tokens. The widget never reads `agy` credentials and never calls Google
+itself. `agy.exe` is discovered from `PATH` and standard local install folders;
+for a custom path, set `ANTIGRAVITY_USAGE_CLI` before launching the widget.
+
+`agy` runs rarely. Background refreshes reuse the last reading for 5 minutes,
+and the top refresh button, tray Refresh now and the Local API's `refresh` run it
+at most once every 30 seconds. After a sign-in error, background refreshes stop
+running `agy` until you refresh by hand. If `agy` ever answers `/usage` with a
+model turn, the widget stops running it until restart.
+
+Versions 0.5.1–0.7.x removed this feature because Google's Antigravity FAQ then
+said wrapping headless `agy -p` inside third-party apps was not supported on
+consumer plans. On 2026-12-01 Google rewrote section 6 of the
+[Antigravity Additional Terms](https://antigravity.google/terms) and the
+[FAQ](https://antigravity.google/docs/faq): running the unmodified harness through
+its supported interfaces, including the CLI in headless mode, is permitted, while
+using its OAuth tokens in other software, calling internal APIs, and pooling
+accounts remain prohibited.
 
 ## Local API & CLI (for scripts and agents)
 
@@ -245,7 +266,7 @@ claude-usage-app help
 
 `recommend` walks `--prefer` in order (default `claude,codex`) and picks the first
 provider that is **not** at or above its ceiling (`--max-used`, default 90; per
-provider with `--max-used-claude|codex`). A provider whose quota is
+provider with `--max-used-claude|codex|antigravity`). A provider whose quota is
 unknown (not tracked, signed out, or older than `--max-age` seconds, default 600)
 keeps its place, and the answer reports `"confident": false`. With
 `--claude-model opus`, Claude per-model weekly limits for other models are ignored;
@@ -261,5 +282,5 @@ agents, Git Bash). In an interactive PowerShell window, pipe it
 Safety: the server binds to 127.0.0.1 only, accepts only `GET`, rejects requests
 whose `Host` is not the loopback address (DNS rebinding) and any browser request
 (`Origin` / cross-site `Sec-Fetch-Site`), sends no CORS headers, never includes
-account emails, and rate-limits `refresh` to once every 15 seconds. Codex numbers
-are present only while its toggle is on.
+account emails, and rate-limits `refresh` to once every 15 seconds. Codex and
+Antigravity numbers are present only while their own toggles are on.

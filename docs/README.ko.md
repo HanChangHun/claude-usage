@@ -199,9 +199,15 @@ v0.6.x의 `accounts` 목록은 다음 실행 때 두 슬롯으로 옮겨집니�
 
 계정 이메일과 요금제는 설정 버튼을 눌렀을 때만 표시됩니다. Claude는 이 위젯에 로그인한 claude.ai 계정을, Codex는 Codex CLI에 로그인한 ChatGPT 계정을 사용합니다. 계정 정보는 사용량과 함께 새로 고침되며 디스크에 저장하지 않습니다.
 
-## Antigravity 한도 표시 (v0.5.1에서 제거)
+## Antigravity 한도 추가 기능
 
-0.4.x~0.5.0은 백그라운드에서 `agy --print /usage`를 실행해 Antigravity(`agy`)의 Gemini 한도를 보여 주었습니다. Google의 Antigravity FAQ는 헤드리스 `agy -p`를 사용자가 직접 쓰는 스크립트와 CI용으로 두고, 개인 플랜에서 제3자 앱이 `agy`를 감싸 쓰는 것은 지원하지 않으며 계정 정지로 이어질 수 있다고 적고 있습니다. 읽기 전용 한도 조회도 여기에 해당하므로, v0.5.1은 이 기능을 지우고 `agy`를 실행하지 않습니다. 로컬 API는 기존 스크립트가 깨지지 않도록 `antigravity` 항목을 `disabled` 상태로 계속 돌려줍니다.
+**설정 → Show Antigravity usage**를 켜면 Antigravity(`agy`)의 **Gemini session (5h)**과 **Gemini weekly** 사용률, 초기화 카운트다운이 Claude, Codex와 같은 형식으로 표시됩니다. 별도의 Claude/GPT 모델 풀은 생략합니다. 기본값은 꺼짐이며, 끄면 표시된 행을 지우고 `agy` 실행을 멈춥니다.
+
+Antigravity CLI(`agy`)를 설치하고 Google 계정으로 한 번 로그인해 두면 됩니다. 위젯은 수정하지 않은 공식 CLI를 헤드리스 모드로 실행합니다(`AGY_CLI_DISABLE_AUTO_UPDATE=true`, `agy --print /usage --output-format json`, 제한 시간 30초). 이 명령은 모델 턴과 토큰을 쓰지 않고 로컬에서 답합니다. 위젯은 `agy`의 자격 증명을 읽지 않고 Google에 직접 요청하지도 않습니다. 실행 파일은 `PATH`와 기본 로컬 설치 경로(`%LOCALAPPDATA%\agy\bin\agy.exe` 등)에서 자동으로 찾으며, 별도 경로는 `ANTIGRAVITY_USAGE_CLI` 환경 변수로 지정합니다.
+
+`agy`는 드물게 실행됩니다. 백그라운드 갱신은 마지막 조회 결과를 5분 동안 재사용하고, 상단 새로고침 버튼, 트레이의 Refresh now, 로컬 API의 `refresh`도 30초에 한 번까지만 실행합니다. 로그인 오류가 나면 직접 새로 고칠 때까지 백그라운드 갱신은 `agy`를 실행하지 않습니다. `/usage`가 모델 턴으로 처리되면 위젯을 다시 시작할 때까지 `agy` 실행을 멈춥니다.
+
+0.5.1~0.7.x에서는 당시 Antigravity FAQ가 개인 플랜에서 제3자 앱이 헤드리스 `agy -p`를 감싸 쓰는 것을 지원하지 않는다고 적고 있어 이 기능을 뺐습니다. 2026-12-01에 Google이 [Antigravity 추가 약관](https://antigravity.google/terms) 6항과 [FAQ](https://antigravity.google/docs/faq)를 고쳐, 수정하지 않은 실행 환경을 지원 인터페이스(헤드리스 CLI 포함)로 실행하는 것을 허용한다고 명시했습니다. OAuth 토큰을 다른 소프트웨어에서 쓰는 것, 내부 API 호출, 계정 공유는 여전히 금지입니다.
 
 ## 로컬 API와 CLI (스크립트·에이전트용)
 
@@ -222,8 +228,8 @@ claude-usage-app recommend --prefer claude,codex --max-used 90 --max-used-codex 
 claude-usage-app help
 ```
 
-`recommend`는 `--prefer` 순서(기본 `claude,codex`)대로 보면서 상한(`--max-used`, 기본 90, 서비스별로 `--max-used-claude|codex`) **이상이 아닌** 첫 서비스를 고릅니다. 사용량을 알 수 없는 서비스(추적 꺼짐, 로그아웃, `--max-age`초보다 오래된 값, 기본 600초)는 순서를 유지하되 `"confident": false`로 알려 줍니다. `--claude-model opus`를 주면 다른 모델의 Claude 모델별 주간 한도는 무시하고, 세션과 전체 모델 주간 한도는 항상 반영합니다. 기본 출력은 stdout에 서비스 이름, stderr에 이유입니다. 종료 코드는 `0` 선택됨, `3` 모든 후보가 상한 도달(`retry_at`에 가장 빠른 초기화 시각), `2` 위젯 미실행 또는 API 꺼짐입니다.
+`recommend`는 `--prefer` 순서(기본 `claude,codex`)대로 보면서 상한(`--max-used`, 기본 90, 서비스별로 `--max-used-claude|codex|antigravity`) **이상이 아닌** 첫 서비스를 고릅니다. 사용량을 알 수 없는 서비스(추적 꺼짐, 로그아웃, `--max-age`초보다 오래된 값, 기본 600초)는 순서를 유지하되 `"confident": false`로 알려 줍니다. `--claude-model opus`를 주면 다른 모델의 Claude 모델별 주간 한도는 무시하고, 세션과 전체 모델 주간 한도는 항상 반영합니다. 기본 출력은 stdout에 서비스 이름, stderr에 이유입니다. 종료 코드는 `0` 선택됨, `3` 모든 후보가 상한 도달(`retry_at`에 가장 빠른 초기화 시각), `2` 위젯 미실행 또는 API 꺼짐입니다.
 
 CLI는 GUI 실행 파일에 들어 있으므로 출력이 캡처되는 환경(스크립트, 에이전트, Git Bash)에서 쓰는 것이 좋습니다. 대화형 PowerShell에서는 `claude-usage-app usage | Out-String`처럼 파이프로 실행해 주세요.
 
-보안: 127.0.0.1에만 바인딩하고, `GET`만 받으며, `Host`가 루프백이 아닌 요청(DNS 리바인딩)과 브라우저 요청(`Origin`, 교차 사이트 `Sec-Fetch-Site`)을 거부합니다. CORS 헤더를 보내지 않고, 계정 이메일을 포함하지 않으며, `refresh`는 15초에 한 번으로 제한합니다. Codex 값은 토글이 켜져 있을 때만 포함됩니다.
+보안: 127.0.0.1에만 바인딩하고, `GET`만 받으며, `Host`가 루프백이 아닌 요청(DNS 리바인딩)과 브라우저 요청(`Origin`, 교차 사이트 `Sec-Fetch-Site`)을 거부합니다. CORS 헤더를 보내지 않고, 계정 이메일을 포함하지 않으며, `refresh`는 15초에 한 번으로 제한합니다. Codex와 Antigravity 값은 각 토글이 켜져 있을 때만 포함됩니다.
