@@ -55,7 +55,7 @@ try {
   assert.equal(await page.locator('.chart-line').count(), 1);
   const segments = await page.locator('.chart-line').getAttribute('d');
   assert.equal((segments.match(/M/g) || []).length, 2);
-  await page.locator('#historyScrubber').focus();
+  await page.locator('#historyChart').focus();
   await page.keyboard.press('Home');
   assert.match(await page.locator('#historyDetail').textContent(), /20% used/);
   await page.screenshot({ path: path.join(output, 'history-usage.png'), fullPage: true });
@@ -73,7 +73,7 @@ try {
   await page.evaluate(() => { window.testHistoryMode = 'empty'; });
   await page.getByRole('button', { name: 'Claude', exact: true }).click();
   await page.waitForFunction(() => document.getElementById('historyEmpty').textContent.includes('No Claude readings'));
-  assert.equal(await page.locator('#historyScrubber').isDisabled(), true);
+  assert.equal(await page.locator('#historyChart').getAttribute('tabindex'), '-1');
   await page.evaluate(() => { window.testHistoryMode = 'single'; });
   await page.getByRole('button', { name: 'Refresh', exact: true }).click();
   await page.waitForFunction(() => document.getElementById('historyCount').textContent === '1');

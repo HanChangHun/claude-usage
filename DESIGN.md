@@ -86,7 +86,8 @@ the same dark palette, with orange Claude and muted lavender Codex charts.
 Use actual five-minute observations, a stepped percentage line, and optional
 percentage-point change bars. Never smooth, backfill, join different account
 segments, or count a quota reset as consumption. Exact local timestamps must be
-available through both pointer inspection and a keyboard-accessible slider.
+available through pointer inspection and arrow keys on the focused chart, with
+no separate slider.
 A Team Codex account, when set, gets its own provider button named after its
 label and its own history, in the same lavender. Antigravity history uses a
 muted teal and its button appears while Show Antigravity usage is on; agy

@@ -10,7 +10,7 @@ let provider = localStorage.getItem('codex-usage-enabled') === 'true' ? 'codex' 
 const names = { claude: 'Claude', codex: 'Codex', codex_team: 'Codex Team', antigravity: 'Antigravity' };
 const isCodex = () => provider.startsWith('codex');
 let mode = 'usage', data = null, points = [], sequence = 0;
-let xScale, yScale, selected = null;
+let xScale, yScale, selected = null, current = -1;
 
 function svg(tag, attrs, text) {
   const node = document.createElementNS(NS, tag);
@@ -31,9 +31,7 @@ function showDetail(point) {
   const change = point.delta == null ? 'Change unavailable across a break' : `+${fmt(point.delta)} pp since previous reading`;
   const reset = Number.isFinite(point.reset) ? ` · Resets ${dateTime(point.reset)}` : '';
   $('historyDetail').textContent = `${dateTime(point.ts)} · ${fmt(point.value)}% used · ${change}${reset}`;
-  const index = points.indexOf(point);
-  $('historyScrubber').value = index;
-  $('historyScrubber').setAttribute('aria-valuetext', `${dateTime(point.ts)}, ${fmt(point.value)} percent used, ${change}`);
+  current = points.indexOf(point);
   if (!selected) return;
   const x = xScale(point.ts), value = mode === 'usage' ? point.value : point.delta;
   selected.append(svg('line', { x1: x, x2: x, y1: 12, y2: 222, class: 'chart-cursor' }));
@@ -89,15 +87,15 @@ function render() {
   }
   selected = svg('g', { 'aria-hidden': 'true' });
   chart.append(selected);
-  chart.setAttribute('aria-label', `${names[provider]}, ${$('historyLimit').selectedOptions[0]?.textContent || 'quota'}, ${points.length} readings. ${mode === 'usage' ? 'Percentage used' : 'Increase in percentage points'}. Use the slider for details.`);
+  chart.setAttribute('aria-label', `${names[provider]}, ${$('historyLimit').selectedOptions[0]?.textContent || 'quota'}, ${points.length} readings. ${mode === 'usage' ? 'Percentage used' : 'Increase in percentage points'}. Use the arrow keys for details.`);
   const empty = $('historyEmpty');
   empty.classList.toggle('hidden', points.length > 0 && (mode === 'usage' || comparable.length > 0));
   empty.textContent = points.length ? 'A change needs two readings from the same quota cycle, without a gap.'
     : `No ${names[provider]} readings in this range yet. Recording starts with a successful quota refresh.${isCodex() ? ' Enable Show Codex usage in Settings.'
       : provider === 'antigravity' ? ' Enable Show Antigravity usage in Settings.' : ''}`;
-  $('historyScrubber').disabled = !points.length;
-  $('historyScrubber').max = Math.max(0, points.length - 1);
-  $('historyDetail').textContent = 'Move over the chart or use the slider to inspect a reading.';
+  current = -1;
+  chart.setAttribute('tabindex', points.length ? '0' : '-1');
+  $('historyDetail').textContent = 'Move over the chart, or focus it and use the arrow keys, to inspect a reading.';
   showDetail(latest);
 }
 
@@ -140,7 +138,7 @@ document.querySelectorAll('button[data-provider]').forEach(button => button.addE
   $('historyLatest').textContent = $('historyRise').textContent = '—';
   $('historyLastTime').textContent = 'Loading…';
   $('historyCount').textContent = '0';
-  $('historyScrubber').disabled = true;
+  $('historyChart').setAttribute('tabindex', '-1');
   $('historyDetail').textContent = '';
   $('historyEmpty').classList.remove('hidden');
   $('historyEmpty').textContent = 'Loading history…';
@@ -151,7 +149,19 @@ document.querySelectorAll('[data-mode]').forEach(button => button.addEventListen
 $('historyLimit').addEventListener('change', render);
 $('historyRange').addEventListener('change', refresh);
 $('historyRefresh').addEventListener('click', refresh);
-$('historyScrubber').addEventListener('input', event => showDetail(points[Number(event.target.value)]));
+// Arrow keys step through readings on the focused chart; Home and End jump to the ends.
+$('historyChart').addEventListener('keydown', event => {
+  if (!points.length) return;
+  const steps = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, PageDown: -12, PageUp: 12 };
+  const last = points.length - 1;
+  let index;
+  if (event.key === 'Home') index = 0;
+  else if (event.key === 'End') index = last;
+  else if (event.key in steps) index = Math.max(0, Math.min(last, (current < 0 ? last : current) + steps[event.key]));
+  else return;
+  event.preventDefault();
+  showDetail(points[index]);
+});
 $('historyChart').addEventListener('pointermove', event => {
   if (!data || !points.length) return;
   const rect = $('historyChart').getBoundingClientRect();
