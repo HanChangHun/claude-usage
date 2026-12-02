@@ -36,7 +36,9 @@ polls append one local observation in each five-minute bucket; no additional API
 calls. Daily JSONL files are kept for about 90 days. In-memory identities only
 separate opaque recording segments and are never written to disk. The history
 window has its own capability file and opens from Settings. Test chart semantics
-with `node scripts/history.test.mjs` from the repo root. For headless UI checks,
+with `node scripts/history.test.mjs` from the repo root. The 5h and weekly row
+combining and the Fable filter live in `src/rows.js`; test them with
+`node --test scripts/rows.test.mjs`. For headless UI checks,
 run `node scripts/verify-history-ui.mjs` with an existing Playwright installation
 (`PLAYWRIGHT_MODULE`) and Chromium (`CHROMIUM_PATH`); nothing is installed.
 

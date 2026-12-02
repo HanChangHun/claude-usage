@@ -1,8 +1,8 @@
 const STORAGE_KEY = 'antigravity-usage-enabled';
 
 const WINDOWS = [
-  { key: '5h', label: 'Gemini session (5h)' },
-  { key: 'weekly', label: 'Gemini weekly' },
+  { key: '5h', label: 'Gemini session (5h)', window: 'session' },
+  { key: 'weekly', label: 'Gemini weekly', window: 'weekly' },
 ];
 
 function normalizeResetAt(value) {
@@ -25,7 +25,7 @@ export function antigravityLimits(usage) {
   const gemini = groups.find(isGeminiGroup);
   if (!gemini || !Array.isArray(gemini.buckets)) return [];
   const buckets = gemini.buckets.filter(bucket => Number.isFinite(bucket?.remainingFraction));
-  return WINDOWS.flatMap(({ key, label }) => {
+  return WINDOWS.flatMap(({ key, label, window }) => {
     const bucket = buckets.find(
       item => String(item?.window || '').trim().toLowerCase() === key
     );
@@ -33,13 +33,14 @@ export function antigravityLimits(usage) {
     const remaining = Math.max(0, Math.min(1, bucket.remainingFraction));
     return [{
       label,
+      window,
       utilization: (1 - remaining) * 100,
       resets_at: normalizeResetAt(bucket.resetTime),
     }];
   });
 }
 
-export async function initAntigravity({ renderRow }) {
+export async function initAntigravity({ fillLimits }) {
   const get = id => document.getElementById(id);
   const toggle = get('antigravityToggle');
   const status = get('antigravityStatus');
@@ -67,7 +68,7 @@ export async function initAntigravity({ renderRow }) {
       const usage = await window.__TAURI__.core.invoke('read_antigravity_usage', { manual });
       if (!enabled || requestGeneration !== generation) return;
       const limits = antigravityLimits(usage);
-      rows.innerHTML = limits.map(limit => renderRow(limit.label, limit)).join('');
+      fillLimits(rows, limits, 'Gemini');
       status.classList.toggle('hidden', limits.length > 0);
       status.textContent = 'No Antigravity limits reported. Check your Google login in agy, then use the top refresh button.';
     } catch (error) {

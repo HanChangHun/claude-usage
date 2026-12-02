@@ -5,6 +5,7 @@ import { initAntigravity } from './antigravity.js';
 import { initCodex } from './codex.js';
 import { initLocalApi } from './local-api.js';
 import { renderAccount } from './account.js';
+import { COMBINE_KEY, SHOW_FABLE_KEY, isFableLimit, layoutLimits, readFlag, writeFlag } from './rows.js';
 
 const { event, core } = window.__TAURI__;
 // Plugin imports (loaded dynamically; available because withGlobalTauri exposes them)
@@ -95,23 +96,77 @@ function renderRow(label, limit) {
     </div>`;
 }
 
+// One row for a 5-hour and a weekly limit: both percentages in the head and
+// two thin bars, 5h on top and 7d below, in the same order as the head.
+const PAIR_TAGS = ['5h', '7d'];
+function renderPairRow(label, pair) {
+  const parts = pair.map((limit, i) => {
+    const pct = Math.max(0, Math.min(100, Number(limit.utilization) || 0));
+    const resetAt = limit.resets_at ? new Date(limit.resets_at).getTime() : null;
+    return { tag: PAIR_TAGS[i], pct, cls: pctClass(pct), resetAt };
+  });
+  const resets = parts.filter(p => p.resetAt);
+  const title = resets.map(p => `${p.tag} resets at ${new Date(p.resetAt).toLocaleString()}`).join('\n');
+  return `
+    <div class="row pair-row">
+      <div class="row-head">
+        <span class="label" title="${esc(label)}">${esc(label)}</span>
+        ${parts.map(p => `<span class="pair-pct"><span class="win">${p.tag}</span><span class="pct ${p.cls}">${Math.round(p.pct)}%</span></span>`).join('')}
+        ${resets.length ? `<span class="reset" title="${esc(title)}">${clockIcon()}${resets.map(p => `<span data-reset="${p.resetAt}">${fmtUntil(p.resetAt)}</span>`).join('<span class="reset-sep">·</span>')}</span>` : ''}
+      </div>
+      <div class="bars">
+        ${parts.map(p => `<div class="bar" title="${p.tag} ${Math.round(p.pct)}%"><div class="fill ${p.cls}" style="width:${p.pct}%"></div></div>`).join('')}
+      </div>
+    </div>`;
+}
+
+function renderLimits(items, name) {
+  return layoutLimits(items, name, readFlag(COMBINE_KEY, false))
+    .map(item => (item.pair ? renderPairRow(item.label, item.pair) : renderRow(item.label, item)))
+    .join('');
+}
+
+// Codex and Antigravity fill their rows through this, so a change of the
+// combine toggle can redraw them from the same readings.
+function fillLimits(element, items, name) {
+  element.dataset.limits = JSON.stringify({ items, name });
+  element.innerHTML = renderLimits(items, name);
+}
+
+function redrawLimits() {
+  if (lastPayload) renderWidget(lastPayload);
+  document.querySelectorAll('[data-limits]').forEach(element => {
+    // Rows cleared after an error stay cleared.
+    if (element.childElementCount === 0) return;
+    try {
+      const { items, name } = JSON.parse(element.dataset.limits);
+      element.innerHTML = renderLimits(items, name);
+    } catch { /* leave the rows as they are */ }
+  });
+}
+
+const CLAUDE_WINDOWS = { session: 'session', weekly_all: 'weekly', five_hour: 'session', seven_day: 'weekly' };
+
 function renderWidget(payload) {
   const { data, ts } = payload;
   const widget = $('widget');
   $('claudeAccount').innerHTML = renderAccount(payload.account, 'Claude');
-  const rows = [];
+  const items = [];
   if (Array.isArray(data.limits) && data.limits.length > 0) {
+    const showFable = readFlag(SHOW_FABLE_KEY, true);
     for (const l of data.limits) {
       if (!l || typeof l.percent !== 'number') continue;
-      rows.push(renderRow(limitLabel(l), { utilization: l.percent, resets_at: l.resets_at }));
+      if (!showFable && isFableLimit(l)) continue;
+      items.push({ label: limitLabel(l), utilization: l.percent, resets_at: l.resets_at, window: CLAUDE_WINDOWS[l.kind] });
     }
   } else {
     // Legacy shape: top-level five_hour / seven_day / seven_day_* objects.
     for (const def of LIMIT_DEFS) {
       const v = data[def.key];
-      if (v && typeof v.utilization === 'number') rows.push(renderRow(def.label, v));
+      if (v && typeof v.utilization === 'number') items.push({ ...v, label: def.label, window: CLAUDE_WINDOWS[def.key] });
     }
   }
+  const rows = items.length ? [renderLimits(items, 'Claude')] : [];
   let extra = '';
   if (data.extra_usage?.is_enabled) {
     const used = Number(data.extra_usage.used_credits) || 0;
@@ -360,9 +415,19 @@ $('updateDismiss').addEventListener('click', () => {
 
 // ---------- init ----------
 setInterval(tickCountdowns, 30_000);
-initCodex({ renderRow });
-initAntigravity({ renderRow });
+initCodex({ fillLimits });
+initAntigravity({ fillLimits });
 initLocalApi();
+
+// Display-only toggles: Fable weekly row and combined 5h + weekly rows.
+for (const [id, key, fallback] of [['fableToggle', SHOW_FABLE_KEY, true], ['combineToggle', COMBINE_KEY, false]]) {
+  const toggle = $(id);
+  toggle.checked = readFlag(key, fallback);
+  toggle.addEventListener('change', () => {
+    writeFlag(key, toggle.checked);
+    redrawLimits();
+  });
+}
 
 // Initial autostart state sync (without showing the panel)
 syncAutostartToggle();

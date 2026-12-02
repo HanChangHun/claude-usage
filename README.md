@@ -42,6 +42,8 @@ If this saves you a few quota checks, a GitHub star helps other Claude users fin
 Gear icon, top right:
 
 - **Account details** — View the signed-in Claude and enabled Codex account email and reported subscription plan in Settings.
+- **Show Fable weekly** turns the Claude Fable weekly row on or off. On by default.
+- **🧪 Combine 5h and weekly rows (experimental)** merges each provider's 5h and weekly limits into one row with two stacked bars, 5h on top. Off by default.
 - **🚀 Start with Windows** — Toggle autostart; the app sits silently in the tray after login.
 - **🔓 Sign out of claude.ai** — Clears the embedded webview session and re-prompts for login.
 - **🔄 Check for updates** — Manual trigger; otherwise checked automatically on startup and once a day.

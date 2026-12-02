@@ -5,8 +5,8 @@ import { renderAccount } from './account.js';
 // window the account actually reports, so plans without a session limit keep
 // the single weekly row.
 const WINDOWS = [
-  { minutes: 300, label: 'session (5h)' },
-  { minutes: 10080, label: 'weekly' },
+  { minutes: 300, label: 'session (5h)', window: 'session' },
+  { minutes: 10080, label: 'weekly', window: 'weekly' },
 ];
 
 // The widget tracks at most two ChatGPT logins, each read from a Codex home
@@ -32,10 +32,11 @@ export function codexLimits(usage, name = 'Codex') {
   if (!bucket || (bucket.limitId && bucket.limitId !== 'codex')) return [];
   const windows = [bucket.primary, bucket.secondary]
     .filter(window => Number.isFinite(window?.usedPercent));
-  return WINDOWS.flatMap(({ minutes, label }) => {
+  return WINDOWS.flatMap(({ minutes, label, window: kind }) => {
     const window = windows.find(window => window.windowDurationMins === minutes);
     return window ? [{
       label: `${name} ${label}`,
+      window: kind,
       utilization: Math.max(0, Math.min(100, window.usedPercent)),
       resets_at: window.resetsAt == null ? null : new Date(window.resetsAt * 1000).toISOString(),
     }] : [];
@@ -96,7 +97,7 @@ export function codexAccounts(slots) {
     .map(({ key }) => ({ key, name: slots[key].label, home: slots[key].home, primary: key === 'personal' }));
 }
 
-export async function initCodex({ renderRow }) {
+export async function initCodex({ fillLimits }) {
   const get = id => document.getElementById(id);
   const invoke = (command, args) => window.__TAURI__.core.invoke(command, args);
   const toggle = get('codexToggle');
@@ -234,7 +235,7 @@ export async function initCodex({ renderRow }) {
       if (!enabled || requestGeneration !== generation) return;
       line.innerHTML = renderAccount(usage.account, account.name);
       const limits = codexLimits(usage, account.name);
-      rows.innerHTML = limits.map(limit => renderRow(limit.label, limit)).join('');
+      fillLimits(rows, limits, account.name);
       status.classList.toggle('hidden', limits.length > 0);
       status.textContent = `${prefix}No Codex limits reported. Check this ChatGPT login in Codex CLI, then use the top refresh button.`;
     } catch (error) {

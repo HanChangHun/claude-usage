@@ -11,7 +11,8 @@ Its requests and errors are independent of Claude, triggered by the shared backe
 the choice persists locally. Disabling clears displayed data and stops polling.
 Show the main Codex seven-day window and the five-hour window when reported; omit Spark.
 Preserve the existing Claude API-driven rows: the user's current account reports
-Session (5h), Weekly (all models), and Fable weekly. Do not inject legacy Opus or
+Session (5h), Weekly (all models), and Fable weekly (hidden by the Show Fable
+weekly toggle). Do not inject legacy Opus or
 Sonnet rows. These three plus one compact Codex weekly row must fit at 440x420
 with settings closed. Codex has no redundant section heading above its row.
 Absent windows are unavailable,
@@ -61,7 +62,19 @@ which the Antigravity terms permit since 2026-12-01; never read its tokens or
 call Google's internal APIs. Keep `agy` runs rare: at most every 5 minutes in
 the background and every 30 seconds on a manual refresh.
 
-The Local API toggle sits after the Antigravity toggle and before Start with
+Show Fable weekly is the first settings toggle (default on, persisted locally)
+and only hides the Claude Fable weekly row. The experimental Combine 5h and
+weekly rows toggle sits after the Antigravity toggle (default off, persisted
+locally) and carries an outlined accent `badge` that reads Experimental. When it
+is on, each provider that reports both a 5-hour and a weekly window shows one
+`pair-row`: the provider name, two `pair-pct` groups with a faint uppercase
+`win` tag (5H, 7D) before each percentage, one reset line with both countdowns
+separated by a faint dot, and two stacked 4px bars (3px in short windows) with
+the 5-hour bar on top. Each percentage and bar keeps its own warn and crit
+state. A provider with only one of the two windows, and per-model rows such as
+Fable weekly, stay ordinary rows. The layout logic lives in `app/src/rows.js`.
+
+The Local API toggle sits after the combine toggle and before Start with
 Windows. It reuses the `toggle` and `codex-help` primitives; the helper line is
 an aria-live status that shows the listening URL, or the error in `--crit`.
 Default off, persisted locally. It adds no usage rows, no new controls on the

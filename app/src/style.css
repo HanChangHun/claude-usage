@@ -215,6 +215,42 @@ html, body {
 .bar .fill.crit { background: var(--crit); }
 .bar .fill.zero { background: var(--border); }
 
+/* Combined 5h + weekly row (Settings → Combine 5h and weekly rows): both
+   percentages in the head, two thin bars below in the same order. */
+.row .pair-pct {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.3rem;
+}
+.row .pair-pct + .pair-pct { margin-left: 0.1rem; }
+.row .win {
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+.row .reset-sep { color: var(--text-faint); opacity: 0.6; margin: 0 0.05rem; }
+.pair-row .bars {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.pair-row .bar { height: 4px; }
+
+.badge {
+  display: inline-block;
+  margin-left: 0.4rem;
+  padding: 0.05rem 0.42rem;
+  font-size: 0.64rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: var(--accent);
+  border: 1px solid rgba(217, 119, 87, 0.45);
+  border-radius: 999px;
+  vertical-align: 0.1em;
+}
+
 .tier {
   margin-top: 0.3rem;
   padding-top: 0.9rem;
@@ -531,6 +567,10 @@ html, body {
   .row .reset { flex-shrink: 0; gap: 3px; font-size: 10.5px; white-space: nowrap; }
   .row .reset svg { width: 10px; height: 10px; }
   .bar { height: 4px; }
+  .row .pair-pct { flex-shrink: 0; gap: 3px; }
+  .row .win { font-size: 9.5px; }
+  .pair-row .bars { gap: 2px; }
+  .pair-row .bar { height: 3px; }
   .usage-content .codex-section { padding: 0 10px 6px; gap: 7px; }
   .usage-content .codex-rows { gap: 7px; }
   .bottombar { padding: 4px 10px; line-height: 13px; }
