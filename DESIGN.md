@@ -69,7 +69,7 @@ locally) and carries an outlined accent `badge` that reads Experimental. When it
 is on, each provider that reports both a 5-hour and a weekly window shows one
 `pair-row`: the provider name, two `pair-pct` groups with a faint uppercase
 `win` tag (5H, 7D) before each percentage, one reset line with both countdowns
-separated by a faint dot, and two stacked 4px bars (3px in short windows) with
+separated by a faint dot, and two stacked bars as thick as other rows' bars with
 the 5-hour bar on top. Each percentage and bar keeps its own warn and crit
 state. A provider with only one of the two windows, and per-model rows such as
 Fable weekly, stay ordinary rows. The layout logic lives in `app/src/rows.js`.

@@ -236,7 +236,6 @@ html, body {
   flex-direction: column;
   gap: 3px;
 }
-.pair-row .bar { height: 4px; }
 
 .badge {
   display: inline-block;
@@ -570,7 +569,6 @@ html, body {
   .row .pair-pct { flex-shrink: 0; gap: 3px; }
   .row .win { font-size: 9.5px; }
   .pair-row .bars { gap: 2px; }
-  .pair-row .bar { height: 3px; }
   .usage-content .codex-section { padding: 0 10px 6px; gap: 7px; }
   .usage-content .codex-rows { gap: 7px; }
   .bottombar { padding: 4px 10px; line-height: 13px; }
