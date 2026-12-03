@@ -13,7 +13,7 @@ const WINDOWS = [
 // Personal is always shown; an empty home means the default Codex login. Any
 // number of other accounts follow in their listed order, each off while its
 // home is empty. Usage history keeps every account apart under its `id`; the
-// local API follows Personal. Codex settings are kept in codex-accounts.json in
+// local API exposes each stable ID and keeps Personal as providers.codex. Codex settings are kept in codex-accounts.json in
 // the app's settings folder, so they can also be written by hand or by a
 // script (an entry without an id gets one from its folder):
 //   { "enabled": true,
@@ -70,7 +70,7 @@ export const newAccountId = (others = []) => {
 // Keeps entries in order and gives each a unique id (it names the account's
 // usage history). An entry with an empty home is kept but stays off.
 function cleanOthers(list) {
-  const used = new Set();
+  const used = new Set(['personal']);
   return (Array.isArray(list) ? list : []).filter(isObject).map((entry, index) => {
     const slot = cleanSlot(entry, otherLabel(index));
     const base = typeof entry.id === 'string' && ID.test(entry.id) ? entry.id : folderId(slot.home);
@@ -217,6 +217,9 @@ export async function initCodex({ fillLimits }) {
       const { enabled: savedEnabled, ...saved } = config;
       if (savedEnabled !== undefined && savedEnabled !== enabled) setEnabled(savedEnabled);
       accounts = saved;
+      // Persist the existing legacy migration before backend account binding.
+      const source = JSON.parse(file.text.replace(/^\uFEFF/, ''));
+      if ('accounts' in source && !('personal' in source || 'team' in source || 'others' in source)) await save();
     }
     return JSON.stringify({ enabled, accounts }) !== before;
   }

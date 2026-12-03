@@ -412,7 +412,8 @@ async fn route(app: &AppHandle, req: &Request) -> (u16, String) {
             if refresh_now {
                 refresh(app).await;
             }
-            let view = snapshot::view(&snapshot::current(), crate::now_ms());
+            crate::codex::sync_snapshot(app);
+            let view = snapshot::usage_view(crate::now_ms());
             (200, serde_json::to_string_pretty(&view).unwrap_or_default())
         }
         "/v1/recommend" => {
@@ -423,6 +424,7 @@ async fn route(app: &AppHandle, req: &Request) -> (u16, String) {
             if refresh_now {
                 refresh(app).await;
             }
+            crate::codex::sync_snapshot(app);
             let now = crate::now_ms();
             let body = RecommendBody {
                 generated_at: snapshot::rfc3339_from_ms(now),

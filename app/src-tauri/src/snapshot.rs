@@ -5,7 +5,10 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::sync::{Mutex, OnceLock};
+use std::{
+    collections::BTreeMap,
+    sync::{Mutex, OnceLock},
+};
 use time::{format_description::well_known::Rfc3339, OffsetDateTime};
 
 pub const SCHEMA_VERSION: u32 = 1;
@@ -184,7 +187,123 @@ pub fn record_failure(provider: Provider, status: Status, message: String, now_m
 
 /// Mirrors the widget's Settings toggle for an optional provider.
 pub fn set_tracked(provider: Provider, tracked: bool) {
+    if provider == Provider::Codex && !tracked {
+        codex_accounts()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .sync(Vec::new());
+    }
     update(provider, |s| s.apply_tracked(tracked));
+}
+
+// Account bindings never serialize. Home/auth-file metadata is an invalidation
+// key only; the public map contains stable configured IDs and safe quota views.
+#[derive(Clone, PartialEq)]
+pub struct CodexBinding {
+    pub id: String,
+    pub home: String,
+    pub identity: String,
+    pub initial: Status,
+}
+
+#[derive(Default)]
+struct CodexAccounts {
+    serial: u64,
+    entries: BTreeMap<String, (CodexBinding, u64, ProviderState)>,
+}
+
+impl CodexAccounts {
+    fn sync(&mut self, bindings: Vec<CodexBinding>) {
+        let mut old = std::mem::take(&mut self.entries);
+        for binding in bindings {
+            let prior = old.remove(&binding.id).filter(|(b, _, _)| b == &binding);
+            let entry = prior.unwrap_or_else(|| {
+                self.serial += 1;
+                let state = ProviderState::new(binding.initial);
+                (binding.clone(), self.serial, state)
+            });
+            self.entries.insert(binding.id.clone(), entry);
+        }
+    }
+
+    fn ticket(&self, id: &str, home: &str) -> Option<u64> {
+        let (binding, serial, _) = self.entries.get(id)?;
+        (binding.home == home.trim() && binding.initial == Status::Pending).then_some(*serial)
+    }
+
+    fn finish(&mut self, id: &str, serial: u64, state: ProviderState) -> bool {
+        if let Some((_, active, stored)) = self.entries.get_mut(id) {
+            if *active == serial {
+                *stored = state;
+                return true;
+            }
+        }
+        false
+    }
+
+    fn personal(&self) -> ProviderState {
+        self.entries
+            .get("personal")
+            .map(|(_, _, s)| s.clone())
+            .unwrap_or_else(|| ProviderState::new(Status::Pending))
+    }
+}
+
+fn codex_accounts() -> &'static Mutex<CodexAccounts> {
+    static ACCOUNTS: OnceLock<Mutex<CodexAccounts>> = OnceLock::new();
+    ACCOUNTS.get_or_init(|| Mutex::new(CodexAccounts::default()))
+}
+
+pub fn sync_codex_accounts(bindings: Vec<CodexBinding>) {
+    let mut accounts = codex_accounts().lock().unwrap_or_else(|e| e.into_inner());
+    accounts.sync(bindings);
+    update(Provider::Codex, |s| *s = accounts.personal());
+}
+
+pub fn codex_ticket(id: &str, home: &str) -> Option<u64> {
+    codex_accounts()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .ticket(id, home)
+}
+
+pub fn finish_codex(
+    id: &str,
+    serial: u64,
+    windows: Vec<Window>,
+    plan: Option<String>,
+    status: Status,
+    now: i64,
+) -> bool {
+    let mut accounts = codex_accounts().lock().unwrap_or_else(|e| e.into_inner());
+    let mut state = ProviderState::new(Status::Pending);
+    if status == Status::Ok {
+        state.apply_ok(windows, plan, None, now);
+    } else {
+        state.apply_failure(
+            status,
+            "Codex usage unavailable; check the widget login and refresh.".into(),
+            now,
+        );
+    }
+    let accepted = accounts.finish(id, serial, state);
+    if accepted {
+        update(Provider::Codex, |s| *s = accounts.personal());
+    }
+    accepted
+}
+
+pub fn usage_view(now_ms: i64) -> SnapshotView {
+    let accounts = codex_accounts().lock().unwrap_or_else(|e| e.into_inner());
+    let mut states = current();
+    states[1] = accounts.personal();
+    let mut result = view(&states, now_ms);
+    result.codex_accounts = accounts
+        .entries
+        .iter()
+        .map(|(id, (_, _, s))| (id.clone(), provider_view(s, now_ms)))
+        .collect();
+    result
 }
 
 // ---------- time helpers ----------
@@ -352,6 +471,7 @@ pub struct SnapshotView {
     pub app_version: &'static str,
     pub generated_at: Option<String>,
     pub providers: Providers,
+    pub codex_accounts: BTreeMap<String, ProviderView>,
 }
 
 pub fn provider_view(state: &ProviderState, now_ms: i64) -> ProviderView {
@@ -383,6 +503,7 @@ pub fn view(states: &[ProviderState; 3], now_ms: i64) -> SnapshotView {
         schema_version: SCHEMA_VERSION,
         app_version: env!("CARGO_PKG_VERSION"),
         generated_at: rfc3339_from_ms(now_ms),
+        codex_accounts: BTreeMap::from([("personal".into(), provider_view(&states[1], now_ms))]),
         providers: Providers {
             claude: provider_view(&states[0], now_ms),
             codex: provider_view(&states[1], now_ms),
@@ -507,5 +628,119 @@ mod tests {
         assert_eq!(s.updated_at_ms, None);
         s.apply_tracked(false);
         assert_eq!(s, ProviderState::new(Status::Disabled));
+    }
+    fn account(id: &str, identity: &str, initial: Status) -> CodexBinding {
+        CodexBinding {
+            id: id.into(),
+            home: identity.into(),
+            identity: identity.into(),
+            initial,
+        }
+    }
+
+    fn quota(percent: f64) -> ProviderState {
+        let mut state = ProviderState::new(Status::Pending);
+        state.apply_ok(
+            vec![Window {
+                id: "weekly".into(),
+                label: "Codex weekly".into(),
+                used_percent: percent,
+                window_minutes: Some(10080),
+                resets_at: None,
+                model: None,
+            }],
+            Some("team".into()),
+            None,
+            1000,
+        );
+        state
+    }
+
+    #[test]
+    fn accounts_are_independent_and_legacy_is_personal() {
+        let mut accounts = CodexAccounts::default();
+        accounts.sync(vec![
+            account("personal", "private-personal", Status::Pending),
+            account("team", "private-team1", Status::Pending),
+            account("mx72dtgv", "private-team2", Status::Pending),
+        ]);
+        for (id, home, used) in [
+            ("personal", "private-personal", 91.0),
+            ("team", "private-team1", 42.0),
+            ("mx72dtgv", "private-team2", 7.0),
+        ] {
+            let ticket = accounts.ticket(id, home).unwrap();
+            assert!(accounts.finish(id, ticket, quota(used)));
+        }
+        let states = [
+            ProviderState::new(Status::Pending),
+            accounts.personal(),
+            ProviderState::new(Status::Disabled),
+        ];
+        let mut view = view(&states, 21_000);
+        view.codex_accounts = accounts
+            .entries
+            .iter()
+            .map(|(id, (_, _, s))| (id.clone(), provider_view(s, 21_000)))
+            .collect();
+        let value = serde_json::to_value(view).unwrap();
+        assert_eq!(
+            value["providers"]["codex"],
+            value["codex_accounts"]["personal"]
+        );
+        assert_eq!(
+            value["codex_accounts"]["mx72dtgv"]["windows"][0]["used_percent"],
+            7.0
+        );
+        assert_eq!(value["codex_accounts"]["team"]["age_seconds"], 20);
+        assert!(!value.to_string().contains("private-"));
+        assert_eq!(value["schema_version"], 1);
+    }
+
+    #[test]
+    fn account_replacement_disable_remove_and_signout_invalidate_inflight() {
+        let mut accounts = CodexAccounts::default();
+        let first = account("mx72dtgv", "home-a", Status::Pending);
+        accounts.sync(vec![first.clone()]);
+        let old = accounts.ticket("mx72dtgv", "home-a").unwrap();
+        accounts.finish("mx72dtgv", old, quota(60.0));
+        accounts.sync(vec![account("mx72dtgv", "home-b", Status::Pending)]);
+        assert!(accounts.entries["mx72dtgv"].2.windows.is_empty());
+        assert!(!accounts.finish("mx72dtgv", old, quota(99.0)));
+        // A -> B -> A must not resurrect the first request.
+        accounts.sync(vec![first.clone()]);
+        assert!(!accounts.finish("mx72dtgv", old, quota(99.0)));
+        let new = accounts.ticket("mx72dtgv", "home-a").unwrap();
+        accounts.sync(vec![account("mx72dtgv", "home-a", Status::Disabled)]);
+        assert!(accounts.ticket("mx72dtgv", "home-a").is_none());
+        assert!(!accounts.finish("mx72dtgv", new, quota(99.0)));
+        accounts.sync(vec![account("mx72dtgv", "auth-removed", Status::LoggedOut)]);
+        assert!(accounts.entries["mx72dtgv"].2.windows.is_empty());
+        accounts.sync(Vec::new());
+        assert!(!accounts.entries.contains_key("mx72dtgv"));
+        accounts.sync(vec![first]);
+        assert!(!accounts.finish("mx72dtgv", new, quota(99.0)));
+    }
+
+    #[test]
+    fn config_identity_change_clears_old_age_and_error_has_no_quota() {
+        let mut accounts = CodexAccounts::default();
+        let initial = account("personal", "auth-v1", Status::Pending);
+        accounts.sync(vec![initial.clone()]);
+        let ticket = accounts.ticket("personal", "auth-v1").unwrap();
+        accounts.finish("personal", ticket, quota(90.0));
+        accounts.sync(vec![initial.clone()]);
+        assert_eq!(accounts.personal().windows.len(), 1);
+        let mut changed = initial;
+        changed.identity = "auth-v2".into();
+        accounts.sync(vec![changed]);
+        assert_eq!(accounts.personal().status, Status::Pending);
+        assert_eq!(accounts.personal().updated_at_ms, None);
+        let ticket = accounts.ticket("personal", "auth-v1").unwrap();
+        accounts.finish("personal", ticket, ProviderState::new(Status::Error));
+        let json = serde_json::to_value(provider_view(&accounts.personal(), 10000)).unwrap();
+        assert_eq!(json["status"], "error");
+        assert_eq!(json["windows"], json!([]));
+        assert_eq!(json["age_seconds"], Value::Null);
     }
 }

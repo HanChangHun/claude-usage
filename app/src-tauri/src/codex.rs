@@ -1,4 +1,4 @@
-use crate::snapshot::{self, Provider, Status};
+use crate::snapshot::{self, Status};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::{collections::BTreeMap, path::PathBuf, process::Stdio, time::Duration};
 use tokio::{
@@ -36,6 +36,7 @@ pub async fn read_codex_config(app: tauri::AppHandle) -> Result<ConfigFile, Stri
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
         Err(e) => return Err(format!("Could not read {CONFIG_FILE}: {e}")),
     };
+    sync_snapshot(&app);
     Ok(ConfigFile {
         path: path.display().to_string(),
         text,
@@ -52,7 +53,146 @@ pub async fn write_codex_config(app: tauri::AppHandle, text: String) -> Result<(
     // Replace the file in one step so a reader never sees half of it.
     let partial = path.with_extension("json.partial");
     std::fs::write(&partial, text).map_err(fail)?;
-    std::fs::rename(&partial, &path).map_err(fail)
+    std::fs::rename(&partial, &path).map_err(fail)?;
+    sync_snapshot(&app);
+    Ok(())
+}
+
+// Normalize stable IDs exactly like the widget. No label/order based account
+// mapping; `personal` is reserved even when an extra config entry uses that ID.
+fn valid_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 16
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+}
+
+fn folder_id(home: &str) -> String {
+    let hash = home.to_lowercase().chars().fold(0x811c9dc5u32, |h, c| {
+        (h ^ c as u32).wrapping_mul(0x01000193)
+    });
+    let mut n = hash;
+    let mut digits = String::new();
+    loop {
+        digits.push(char::from_digit(n % 36, 36).unwrap());
+        n /= 36;
+        if n == 0 {
+            break;
+        }
+    }
+    format!("f{}", digits.chars().rev().collect::<String>())
+}
+
+fn configured_accounts(text: &str, tracked: bool) -> Result<(bool, Vec<(String, String)>), ()> {
+    let value: serde_json::Value =
+        serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|_| ())?;
+    if !value.is_object() {
+        return Err(());
+    }
+    let enabled = value
+        .get("enabled")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(tracked);
+    let home = |v: &serde_json::Value| {
+        v.get("home")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_string()
+    };
+    let personal = value.get("personal").map(home).unwrap_or_default();
+    let mut rows = vec![("personal".into(), personal)];
+    let legacy_team = value
+        .get("team")
+        .filter(|v| !home(v).is_empty())
+        .map(|v| vec![serde_json::json!({"id":"team", "home":home(v)})])
+        .unwrap_or_default();
+    let others = value
+        .get("others")
+        .and_then(|v| v.as_array())
+        .unwrap_or(&legacy_team);
+    if others.len() > 128 {
+        return Err(());
+    }
+    let mut used = std::collections::BTreeSet::from(["personal".to_string()]);
+    for entry in others.iter().filter(|v| v.is_object()) {
+        let home = home(entry);
+        let base = entry
+            .get("id")
+            .and_then(|v| v.as_str())
+            .filter(|id| valid_id(id))
+            .map(str::to_string)
+            .unwrap_or_else(|| folder_id(&home));
+        let mut id = base.clone();
+        let mut n = 2;
+        while used.contains(&id) {
+            id = format!("{}{n}", &base[..base.len().min(12)]);
+            n += 1;
+        }
+        used.insert(id.clone());
+        rows.push((id, home));
+    }
+    Ok((enabled, rows))
+}
+
+fn binding(id: String, home: String, enabled: bool) -> snapshot::CodexBinding {
+    let tracked = enabled && (id == "personal" || !home.is_empty());
+    let path = resolve_home(Some(home.clone())).ok().flatten().or_else(|| {
+        std::env::var_os("CODEX_HOME")
+            .map(PathBuf::from)
+            .or_else(|| std::env::var_os("USERPROFILE").map(|p| PathBuf::from(p).join(".codex")))
+    });
+    let metadata = path
+        .as_ref()
+        .and_then(|p| std::fs::metadata(p.join("auth.json")).ok());
+    let initial = if !tracked {
+        Status::Disabled
+    } else if metadata.is_none() {
+        Status::LoggedOut
+    } else {
+        Status::Pending
+    };
+    let identity = format!(
+        "{:?}:{:?}",
+        path,
+        metadata.map(|m| (m.len(), m.modified().ok(), m.created().ok()))
+    );
+    snapshot::CodexBinding {
+        id,
+        home,
+        identity,
+        initial,
+    }
+}
+
+/// Local config/auth metadata only, never provider calls or credential contents.
+pub fn sync_snapshot(app: &tauri::AppHandle) {
+    use std::io::Read;
+    let text = config_path(app).ok().and_then(|p| {
+        let mut file = std::fs::File::open(p).ok()?.take(65537);
+        let mut text = String::new();
+        file.read_to_string(&mut text).ok()?;
+        (text.len() <= 65536).then_some(text)
+    });
+    let tracked = snapshot::current()[1].status != Status::Disabled;
+    let bindings = text
+        .as_deref()
+        .and_then(|t| configured_accounts(t, tracked).ok())
+        .map(|(enabled, rows)| {
+            rows.into_iter()
+                .map(|(id, home)| binding(id, home, enabled))
+                .collect()
+        })
+        .unwrap_or_else(|| {
+            vec![snapshot::CodexBinding {
+                id: "personal".into(),
+                home: String::new(),
+                identity: "configuration_unavailable".into(),
+                initial: Status::Error,
+            }]
+        });
+    snapshot::sync_codex_accounts(bindings);
 }
 
 #[derive(Deserialize, Serialize)]
@@ -122,7 +262,12 @@ impl Usage {
     }
 
     fn plan(&self) -> Option<String> {
-        self.account.as_ref()?.plan_type.clone()
+        self.account.as_ref()?.plan_type.clone().filter(|p| {
+            matches!(
+                p.as_str(),
+                "free" | "go" | "plus" | "pro" | "team" | "business" | "enterprise" | "edu"
+            )
+        })
     }
 }
 
@@ -234,8 +379,10 @@ async fn receive<T: DeserializeOwned>(
 /// Resolves an optional Codex home folder (CODEX_HOME) for a ChatGPT login;
 /// `None` means the default Codex login. A leading `~` means the user profile
 /// folder.
-fn codex_home(home: Option<String>) -> Result<Option<PathBuf>, String> {
-    let Some(home) = home.map(|home| home.trim().to_string()).filter(|home| !home.is_empty())
+fn resolve_home(home: Option<String>) -> Result<Option<PathBuf>, String> {
+    let Some(home) = home
+        .map(|home| home.trim().to_string())
+        .filter(|home| !home.is_empty())
     else {
         return Ok(None);
     };
@@ -247,11 +394,6 @@ fn codex_home(home: Option<String>) -> Result<Option<PathBuf>, String> {
             .join(rest.trim_start_matches(['/', '\\'])),
         None => PathBuf::from(&home),
     };
-    if !path.join("auth.json").is_file() {
-        return Err(format!(
-            "No Codex login in {home}. Sign in with CODEX_HOME set to this folder, then retry."
-        ));
-    }
     Ok(Some(path))
 }
 
@@ -259,22 +401,52 @@ fn codex_home(home: Option<String>) -> Result<Option<PathBuf>, String> {
 /// other account passes the `id` from codex-accounts.json.
 #[tauri::command]
 pub async fn read_codex_usage(
+    app: tauri::AppHandle,
     home: Option<String>,
     primary: bool,
     id: Option<String>,
 ) -> Result<Usage, String> {
-    let home = codex_home(home)?;
-    // Accounts refresh one after another, each in its own app-server.
+    let raw_home = home.as_deref().unwrap_or("").trim().to_string();
+    let account_id = if primary {
+        "personal".to_string()
+    } else {
+        id.clone()
+            .filter(|s| valid_id(s) && s != "personal")
+            .ok_or("Invalid Codex account ID.")?
+    };
+    sync_snapshot(&app);
+    let ticket = snapshot::codex_ticket(&account_id, &raw_home);
     let _guard = QUERY.lock().await;
-    let result = query(home).await;
+    sync_snapshot(&app);
+    if ticket.is_none() || snapshot::codex_ticket(&account_id, &raw_home) != ticket {
+        return Err(
+            "Codex account is disabled, changed, or signed out. Check its configured login.".into(),
+        );
+    }
+    let result = match resolve_home(home) {
+        Ok(home) => query(home).await,
+        Err(error) => Err(error),
+    };
     let now = crate::now_ms();
-    // The local API follows the Personal account only. Usage history keeps
-    // every other account under its own provider key (`codex_<id>`), so the
-    // logins never share history segments.
-    if !primary {
-        let provider = id.as_deref().and_then(crate::history::codex_account_provider);
-        if let (Ok(usage), Some(provider)) = (&result, provider) {
-            if snapshot::current()[1].status != Status::Disabled {
+    sync_snapshot(&app);
+    let status = match &result {
+        Ok(usage) if usage.account.is_none() => Status::LoggedOut,
+        Ok(_) => Status::Ok,
+        Err(_) => Status::Error,
+    };
+    let (windows, plan) = match &result {
+        Ok(usage) if status == Status::Ok => (usage.windows(), usage.plan()),
+        _ => (Vec::new(), None),
+    };
+    let accepted = snapshot::finish_codex(&account_id, ticket.unwrap(), windows, plan, status, now);
+    if accepted && status == Status::Ok {
+        if let Ok(usage) = &result {
+            let provider = if primary {
+                Some("codex".to_string())
+            } else {
+                crate::history::codex_account_provider(&account_id)
+            };
+            if let Some(provider) = provider {
                 crate::history::record(
                     &provider,
                     usage.account.as_ref().and_then(|a| a.email.as_deref()),
@@ -282,24 +454,6 @@ pub async fn read_codex_usage(
                     now,
                 );
             }
-        }
-        return result;
-    }
-    match &result {
-        Ok(usage) => {
-            let windows = usage.windows();
-            if snapshot::current()[1].status != Status::Disabled {
-                crate::history::record(
-                    "codex",
-                    usage.account.as_ref().and_then(|a| a.email.as_deref()),
-                    &windows,
-                    now,
-                );
-            }
-            snapshot::record_ok(Provider::Codex, windows, usage.plan(), None, now);
-        }
-        Err(message) => {
-            snapshot::record_failure(Provider::Codex, Status::Error, message.clone(), now)
         }
     }
     result
@@ -396,5 +550,54 @@ mod tests {
             r#"{"rateLimits":{"limitId":"codex_spark","primary":{"usedPercent":5,"windowDurationMins":10080}}}"#,
         );
         assert!(other.windows().is_empty());
+    }
+    #[test]
+    fn configured_ids_not_labels_or_list_order_define_accounts() {
+        let (enabled, rows) = configured_accounts(r#"{"enabled":true,"personal":{"home":"P"},"others":[{"id":"mx72dtgv","label":"NOT TEAM2","home":"B"},{"id":"team","label":"TEAM2","home":"A"}]}"#, false).unwrap();
+        assert!(enabled);
+        assert_eq!(
+            rows,
+            vec![
+                ("personal".into(), "P".into()),
+                ("mx72dtgv".into(), "B".into()),
+                ("team".into(), "A".into())
+            ]
+        );
+        let (_, reserved) = configured_accounts(r#"{"others":[{"id":"personal","home":"other"},{"id":"team","home":"A"},{"id":"team","home":"B"}]}"#, true).unwrap();
+        assert_eq!(
+            reserved
+                .iter()
+                .map(|(id, _)| id.as_str())
+                .collect::<Vec<_>>(),
+            ["personal", "personal2", "team", "team2"]
+        );
+        assert!(configured_accounts("[]", true).is_err());
+        assert!(configured_accounts("broken", true).is_err());
+    }
+
+    #[test]
+    fn disabled_empty_slot_and_missing_login_are_explicit() {
+        assert_eq!(
+            binding("team".into(), String::new(), true).initial,
+            Status::Disabled
+        );
+        assert_eq!(
+            binding("team".into(), "fixture-nonexistent-home".into(), true).initial,
+            Status::LoggedOut
+        );
+        assert_eq!(
+            binding("personal".into(), String::new(), false).initial,
+            Status::Disabled
+        );
+    }
+
+    #[test]
+    fn quota_view_never_exposes_account_email_or_unknown_plan() {
+        let u = usage(
+            r#"{"account":{"type":"chatgpt","email":"private@example.invalid","planType":"private-plan"},"rateLimits":null}"#,
+        );
+        assert_eq!(u.plan(), None);
+        let encoded = serde_json::to_string(&u.windows()).unwrap();
+        assert!(!encoded.contains("private"));
     }
 }

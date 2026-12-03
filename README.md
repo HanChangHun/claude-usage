@@ -192,8 +192,7 @@ login; to create one, create the folder first, because Codex does not, then run
 `mkdir $HOME\.codex-team; $env:CODEX_HOME="$HOME\.codex-team"; codex login`). All
 accounts refresh one after another on the same refresh cycle, and each account's
 plan and email appear in Settings. Usage history keeps each account apart, with
-its own button in the history window. The Local API follows the Personal account
-only.
+its own button in the history window. The Local API keeps `providers.codex` as Personal and additionally exposes every configured account under `codex_accounts`, keyed by `personal` and the stable IDs in `others`.
 
 The Codex toggle and the accounts live in
 `%APPDATA%\io.github.hanchanghun.claude-usage\codex-accounts.json`, so a script can
@@ -269,6 +268,16 @@ taken; the actual port is shown under the toggle and written to
 | `GET /v1/usage` | Every provider's status, plan, update age and limit windows (`used_percent`, `resets_at`, `resets_in_seconds`). `?refresh=1` re-reads all providers first. |
 | `GET /v1/recommend` | Which provider to use next, from a preference order and usage ceilings. |
 | `GET /v1/health` | Liveness and app version. |
+
+`codex_accounts` is an additive schema-version-1 field. Each value has the same
+safe status/plan/update-age/window shape as `providers.codex`; no labels, email,
+credentials or home paths are exposed. Account removal omits the ID. Disable,
+home/auth-file replacement and sign-out clear previous quota, and late results
+from an earlier account binding are discarded. Errors clear quota and use a
+fixed message. Staleness remains visible through `age_seconds`; callers should
+apply their own maximum age. The recommendation endpoint still uses Personal.
+Ordinary GETs reuse widget observations and read only local binding metadata;
+they do not fetch additional provider usage. Invalid/missing config fails closed.
 
 The installed `claude-usage-app.exe` doubles as a CLI client of that API:
 

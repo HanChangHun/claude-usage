@@ -99,3 +99,15 @@ test('each account labels its rows with its own name', () => {
     ['Codex Team session (5h)', 'Codex Team weekly']);
   assert.deepEqual(codexLimits(usage).map(limit => limit.label), ['Codex session (5h)', 'Codex weekly']);
 });
+
+
+test('Personal ID is reserved and stable IDs survive label/order changes', () => {
+  const first = parseCodexConfig(JSON.stringify({ others: [
+    { id: 'personal', home: 'x' }, { id: 'mx72dtgv', label: 'One', home: 'b' }, { id: 'team', label: 'Two', home: 'a' },
+  ] }));
+  assert.deepEqual(first.others.map(a => a.id), ['personal2', 'mx72dtgv', 'team']);
+  const second = parseCodexConfig(JSON.stringify({ others: [
+    { id: 'team', label: 'One', home: 'a' }, { id: 'mx72dtgv', label: 'Two', home: 'b' },
+  ] }));
+  assert.deepEqual(second.others.map(a => a.id), ['team', 'mx72dtgv']);
+});
