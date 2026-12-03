@@ -10,7 +10,7 @@ Guidance for AI assistants (and humans) working in this repo. Keep it short and 
 
 - **`app/`** — the Tauri app; all development happens here.
   - `app/src/` — frontend: `index.html`, `style.css`, `main.js`. **Plain vanilla JS, no bundler/build step** — `frontendDist` points at this raw folder, so edits show up on reload. The frontend talks to the backend via `window.__TAURI__` globals (`withGlobalTauri: true`).
-  - `app/src-tauri/src/lib.rs` — Rust backend: the 60-second quota poll loop, the hidden claude.ai webview (cookie host + sign-in surface), the system tray, window creation (incl. `min_inner_size`), and the `#[tauri::command]`s the frontend invokes.
+  - `app/src-tauri/src/lib.rs` — Rust backend: the quota poll loop (every 1, 2 or 5 minutes, set in Settings through `set_refresh_interval`), the hidden claude.ai webview (cookie host + sign-in surface), the system tray, window creation (incl. `min_inner_size`), and the `#[tauri::command]`s the frontend invokes.
   - The main widget defaults to 440×420 and can shrink to 300×180. `app/src/style.css` tightens controls and quota rows below 261px high; extra rows and settings stay inside the scrollable content area.
   - `app/src-tauri/src/alt_tab.rs` keeps the main widget out of Alt+Tab and the taskbar with `ITaskbarList::DeleteTab` and a hidden owner window, while preserving FancyZones eligibility. Its Windows subclass handles show/hide, pin changes, Explorer recovery, and teardown. The existing SIZE | POSITION window-state policy restores geometry before showing the widget. The external `claude` sign-in window is not changed.
   - `app/src-tauri/src/snapshot.rs` holds the latest normalized rows per provider (same labels as the frontend; no emails). `local_api.rs` serves it read-only on 127.0.0.1 (default port 47615, opt-in via the Settings toggle in `app/src/local-api.js`; Host/Origin checks, GET only). `policy.rs` implements `/v1/recommend`. `cli.rs` makes `claude-usage-app usage|recommend|api|help` a client of that API; `main.rs` dispatches to it before Tauri starts, so unknown arguments still launch the widget. Codex rows reach the snapshot through `read_codex_usage` (only the Personal account, sent with `primary: true`; every other account reaches only the widget and its own history under `codex_<id>`, where the former Team slot keeps `codex_team`), and the frontend reports its toggle with `set_provider_tracking`. Personal and the `others` list of Codex accounts are set in `codex-accounts.json` (`app/src/codex.js`). Antigravity rows reach the snapshot through `read_antigravity_usage`, and the frontend reports its toggle the same way. Only fresh agy readings go to usage history (`antigravity`).
@@ -35,7 +35,7 @@ Quota history lives in `src-tauri/src/history.rs` and `src/history*`. Successful
 polls append one local observation in each five-minute bucket; no additional API
 calls. Daily JSONL files are kept for about 90 days. In-memory identities only
 separate opaque recording segments and are never written to disk. The history
-window has its own capability file and opens from Settings. Test chart semantics
+window has its own capability file and opens from the bottom bar. Test chart semantics
 with `node scripts/history.test.mjs` from the repo root. The 5h and weekly row
 combining and the Fable filter live in `src/rows.js`; test them with
 `node --test scripts/rows.test.mjs`. For headless UI checks,

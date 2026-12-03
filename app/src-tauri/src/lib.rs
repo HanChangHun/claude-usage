@@ -11,7 +11,7 @@ mod snapshot;
 
 use serde::Serialize;
 use std::sync::atomic::{AtomicI64, AtomicU32, AtomicU64, Ordering};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{LazyLock, Mutex, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{
     menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem},
@@ -25,7 +25,12 @@ use url::Url;
 const CLAUDE_BASE: &str = "https://claude.ai/";
 const ORGANIZATIONS_URL: &str = "https://claude.ai/api/organizations";
 const KOFI_URL: &str = "https://ko-fi.com/edgetpu";
-const POLL_INTERVAL_SECS: u64 = 60;
+// Background refresh interval, chosen in Settings. Usage history compares two
+// readings only when they are at most 8 minutes apart, so 5 minutes is the
+// longest choice.
+const POLL_CHOICES_SECS: [u64; 3] = [60, 120, 300];
+static POLL_SECS: AtomicU64 = AtomicU64::new(POLL_CHOICES_SECS[0]);
+static POLL_CHANGED: LazyLock<tokio::sync::Notify> = LazyLock::new(tokio::sync::Notify::new);
 
 // Remember only the widget's size and position. VISIBLE is deliberately
 // left out: closing hides to the tray, so a Quit while hidden would restore
@@ -232,8 +237,17 @@ pub fn run() {
                 // first cookies_for_url call (some platforms need this).
                 tokio::time::sleep(Duration::from_secs(2)).await;
                 loop {
+                    let started = tokio::time::Instant::now();
                     fetch_usage(&app_handle, true).await;
-                    tokio::time::sleep(Duration::from_secs(POLL_INTERVAL_SECS)).await;
+                    // A new interval from Settings also applies to the wait in
+                    // progress, counted from the start of the last refresh.
+                    loop {
+                        let wait = Duration::from_secs(POLL_SECS.load(Ordering::SeqCst));
+                        let changed = POLL_CHANGED.notified();
+                        if tokio::time::timeout_at(started + wait, changed).await.is_err() {
+                            break;
+                        }
+                    }
                 }
             });
 
@@ -287,6 +301,7 @@ pub fn run() {
             codex::write_codex_config,
             local_api::set_local_api,
             set_provider_tracking,
+            set_refresh_interval,
             manual_refresh,
             open_login,
             sign_out_cmd,
@@ -296,6 +311,17 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[tauri::command]
+fn set_refresh_interval(seconds: u64) -> Result<(), String> {
+    if !POLL_CHOICES_SECS.contains(&seconds) {
+        return Err("Unsupported refresh interval.".into());
+    }
+    if POLL_SECS.swap(seconds, Ordering::SeqCst) != seconds {
+        POLL_CHANGED.notify_one();
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -582,7 +608,7 @@ fn reject_org_id(app: &AppHandle, org_id: &str) {
     }
 }
 
-/// `from_poll` marks the 60s background loop (vs. a user-initiated refresh).
+/// `from_poll` marks the background loop (vs. a user-initiated refresh).
 async fn fetch_usage(app: &AppHandle, from_poll: bool) {
     let generation = app.state::<SessionGeneration>().0.load(Ordering::SeqCst);
     let _ = app.emit_to("main", "codex-refresh", ());

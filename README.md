@@ -30,7 +30,7 @@ If this saves you a few quota checks, a GitHub star helps other Claude users fin
 ### 🎯 Core
 
 - **📊 Live Quota Display** — Every limit claude.ai reports, at a glance: Session (5h), all-models weekly, and per-model weekly limits (Opus, Sonnet, Fable, …) — new models appear automatically. Extra-usage balance included.
-- **⏱️ 60-Second Auto-Refresh** — Background loop polls quota every minute; reset countdowns shown next to each limit.
+- **⏱️ Auto-Refresh** — Background loop polls quota every minute, or every 2 or 5 minutes as set in Settings; reset countdowns shown next to each limit.
 - **🪟 Compact 440×420 Window** — Clean dark widget that stays out of the way. Remembers its size and position between launches. Shrinks to 300×180, with tighter rows in short windows.
 - **🎯 System Tray** — Left-click for window, right-click for menu. Closing or minimizing the window hides it to the tray instead of quitting. Launching a second copy just brings the existing window to the front.
 - The widget stays out of **Alt+Tab and the taskbar**. Restore it from the system tray or by launching the app again. FancyZones can arrange the widget, and its size and position are restored on the next launch. The sign-in window still appears normally.
@@ -45,6 +45,7 @@ Gear icon, top right:
 - **Show Fable weekly** turns the Claude Fable weekly row on or off. On by default.
 - **🧪 Combine 5h and weekly rows (experimental)** merges each provider's 5h and weekly limits into one row with two stacked bars, 5h on top. Off by default.
 - **🚀 Start with Windows** — Toggle autostart; the app sits silently in the tray after login.
+- **⏱️ Refresh every** — 1 minute (default), 2 minutes or 5 minutes for Claude, Codex and Antigravity. Longer intervals are not offered, because usage history compares readings at most 8 minutes apart.
 - **🔓 Sign out of claude.ai** — Clears the embedded webview session and re-prompts for login.
 - **🔄 Check for updates** — Manual trigger; otherwise checked automatically on startup and once a day.
 - **☕ Support on Ko-fi** — If the widget saves you time, [a coffee](https://ko-fi.com/edgetpu) keeps it maintained.
@@ -57,7 +58,7 @@ Gear icon, top right:
 
 ### Usage history
 
-Open Settings and click the small three-bar icon at the bottom. A separate window
+Click the small three-bar icon at the left of the bottom bar. A separate window
 shows Claude, enabled Codex (each account on its own button) and enabled
 Antigravity quota history, with a limit selector. Pick a range from 6 hours to
 90 days, or any period up to 90 days with the From and To fields or by dragging
@@ -104,7 +105,7 @@ GET https://claude.ai/api/organizations/<org_id>/usage
 
 Only a logged-in browser tab on `claude.ai` can call it (same-origin + session cookie). The desktop app embeds a **hidden WebView2 window** pointed at claude.ai — this is also where you sign in once. A Rust loop in the app:
 
-1. Reads cookies from the embedded webview every 60 seconds (`Webview::cookies_for_url`).
+1. Reads cookies from the embedded webview on each refresh (every minute by default) (`Webview::cookies_for_url`).
 2. Resolves the org ID: the `lastActiveOrg` cookie → last known-good value → `GET /api/organizations` (same-origin discovery, used when the cookie is missing or stale).
 3. Calls the `/usage` endpoint with `reqwest`, attaching all session cookies.
 4. Emits a Tauri event with the JSON response.
@@ -163,7 +164,7 @@ MIT © 2026 Han Changhun
 Enable **Settings → Show Codex usage** to add Codex subscription limits to the
 widget. It shows the Codex weekly limit, the used percentage and
 a reset countdown in the same style as Claude. On plans that also report a 5-hour session window (Plus, for example), a **Codex session (5h)** row appears above the weekly row automatically; plans without one keep the single weekly row. Spark limits are omitted. The option is saved locally;
-turning it off stops polling. Both providers follow the shared 60-second background refresh when enabled. The top refresh button and tray Refresh now refresh both; no separate Codex button is needed.
+turning it off stops polling. Both providers follow the shared background refresh when enabled. The top refresh button and tray Refresh now refresh both; no separate Codex button is needed.
 
 Install [Codex CLI](https://developers.openai.com/codex/cli) and run `codex login`
 with your ChatGPT account once. An existing CLI login is reused; the widget needs
@@ -189,7 +190,7 @@ A leading `~` means your user folder. Each folder must already hold a Codex
 login; to create one, create the folder first, because Codex does not, then run
 `codex login` with `CODEX_HOME` set to it (PowerShell:
 `mkdir $HOME\.codex-team; $env:CODEX_HOME="$HOME\.codex-team"; codex login`). All
-accounts refresh one after another on the same 60-second cycle, and each account's
+accounts refresh one after another on the same refresh cycle, and each account's
 plan and email appear in Settings. Usage history keeps each account apart, with
 its own button in the history window. The Local API follows the Personal account
 only.

@@ -481,7 +481,8 @@ html, body {
   padding: 0.55rem 1rem;
   border-top: 1px solid var(--border-soft);
   display: flex;
-  justify-content: space-between;
+  justify-content: flex-start;
+  gap: 0.35rem;
   align-items: center;
   background: rgba(38, 36, 33, 0.4);
 }
@@ -489,6 +490,10 @@ html, body {
   font-size: 0.74rem;
   color: var(--text-faint);
 }
+/* The history button sits left of the hint without making the bar taller. */
+.bottombar .history-btn { width: 22px; height: 22px; margin: -4px 0 -4px -5px; }
+.refresh-label { flex: 1; font-size: 0.84rem; color: var(--text); }
+.refresh-select { padding: 0.3rem 0.5rem; }
 
 /* ---------- Update banner ---------- */
 /* In-flow bar above the topbar: pushes content down instead of covering
@@ -573,6 +578,7 @@ html, body {
   .usage-content .codex-rows { gap: 7px; }
   .bottombar { padding: 4px 10px; line-height: 13px; }
   .hint { font-size: 10px; }
+  .bottombar .history-btn { width: 18px; height: 18px; margin: -3px 0 -3px -4px; }
   .tier { margin-top: 1px; padding-top: 6px; font-size: 11px; }
   .empty { flex: 0 0 auto; min-height: 0; gap: 4px; padding: 8px 0; }
   .empty .star { width: 16px; height: 16px; margin-bottom: 0; }

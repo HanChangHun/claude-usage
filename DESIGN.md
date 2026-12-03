@@ -80,7 +80,8 @@ an aria-live status that shows the listening URL, or the error in `--crit`.
 Default off, persisted locally. It adds no usage rows, no new controls on the
 default screen, and no theme changes.
 
-Usage history opens from a quiet three-bar icon at the bottom of Settings.
+Usage history opens from a quiet three-bar icon at the left of the bottom bar,
+next to the refresh interval hint, so it stays in one place with Settings open.
 Keep the compact widget geometry unchanged. The separate history window uses
 the same dark palette, with orange Claude and muted lavender Codex charts.
 Use actual five-minute observations, a stepped percentage line, and optional

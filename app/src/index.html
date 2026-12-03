@@ -132,15 +132,20 @@
           <span class="toggle-label">Start with Windows</span>
         </label>
       </div>
+      <div class="settings-row">
+        <label class="refresh-label" for="refreshInterval">Refresh every</label>
+        <select class="codex-input refresh-select" id="refreshInterval">
+          <option value="60">1 minute</option>
+          <option value="120">2 minutes</option>
+          <option value="300">5 minutes</option>
+        </select>
+      </div>
       <div class="settings-row settings-actions">
         <button class="settings-btn" id="signOutBtn">Sign out of claude.ai</button>
         <button class="settings-btn" id="checkUpdateBtn">Check for updates</button>
       </div>
       <div class="settings-status hidden" id="settingsStatus"></div>
       <div class="settings-meta">
-        <button class="icon-btn history-btn" id="historyBtn" type="button" title="Usage history" aria-label="Usage history">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 20v-7M12 20V4M19 20V9"/></svg>
-        </button>
         <button class="kofi-btn" id="kofiBtn" title="Support the developer on Ko-fi">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4z"/><line x1="6" y1="2" x2="6" y2="4"/><line x1="10" y1="2" x2="10" y2="4"/><line x1="14" y1="2" x2="14" y2="4"/></svg>
           <span>Support on Ko-fi</span>
@@ -151,7 +156,10 @@
 
     </div>
     <footer class="bottombar">
-      <span class="hint" id="hint">Auto-refresh every 60 seconds</span>
+      <button class="icon-btn history-btn" id="historyBtn" type="button" title="Usage history" aria-label="Usage history">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 20v-7M12 20V4M19 20V9"/></svg>
+      </button>
+      <span class="hint" id="hint">Auto-refresh every minute</span>
     </footer>
   </main>
   <script type="module" src="main.js"></script>

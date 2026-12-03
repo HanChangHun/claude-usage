@@ -345,11 +345,48 @@ $('signinBarBtn').addEventListener('click', async () => {
   try { await core.invoke('open_login'); } catch (e) { console.warn(e); }
 });
 
-// Settings toggle visibility
 $('historyBtn').addEventListener('click', async () => {
   try { await core.invoke('open_usage_history'); }
-  catch (error) { showSettingsStatus(`Could not open history: ${error}`, 'error'); }
+  catch (error) {
+    console.warn('history window', error);
+    $('hint').textContent = 'Could not open usage history';
+    setTimeout(showRefreshInterval, 5000);
+  }
 });
+
+// ---------- refresh interval ----------
+// The backend loop refreshes Claude, Codex and Antigravity on this interval.
+const REFRESH_KEY = 'refresh-interval-secs';
+const REFRESH_CHOICES = [60, 120, 300];
+
+function savedRefreshInterval() {
+  try {
+    const seconds = Number(localStorage.getItem(REFRESH_KEY));
+    return REFRESH_CHOICES.includes(seconds) ? seconds : REFRESH_CHOICES[0];
+  } catch {
+    return REFRESH_CHOICES[0];
+  }
+}
+
+function showRefreshInterval() {
+  const seconds = Number($('refreshInterval').value);
+  $('hint').textContent = `Auto-refresh every ${seconds === 60 ? 'minute' : `${seconds / 60} minutes`}`;
+}
+
+async function applyRefreshInterval(seconds) {
+  $('refreshInterval').value = String(seconds);
+  showRefreshInterval();
+  try { await core.invoke('set_refresh_interval', { seconds }); }
+  catch (error) { console.warn('refresh interval', error); }
+}
+
+$('refreshInterval').addEventListener('change', () => {
+  const seconds = Number($('refreshInterval').value);
+  try { localStorage.setItem(REFRESH_KEY, String(seconds)); } catch { /* keep it for this run */ }
+  void applyRefreshInterval(seconds);
+});
+
+// Settings toggle visibility
 
 $('settingsBtn').addEventListener('click', () => {
   const panel = $('settingsPanel');
@@ -431,6 +468,7 @@ for (const [id, key, fallback] of [['fableToggle', SHOW_FABLE_KEY, true], ['comb
 
 // Initial autostart state sync (without showing the panel)
 syncAutostartToggle();
+void applyRefreshInterval(savedRefreshInterval());
 
 // Fill the settings-panel version label from the actual app version, so it
 // never goes stale on a version bump (one fewer place to keep in sync).
