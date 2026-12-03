@@ -1,27 +1,59 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseCodexConfig, codexAccounts, codexLimits } from '../app/src/codex.js';
+import { parseCodexConfig, codexAccounts, codexLimits, historyProvider, newAccountId } from '../app/src/codex.js';
 
-test('hand-written codex-accounts.json fills the Personal and Team slots', () => {
+test('hand-written codex-accounts.json lists Personal and any other accounts', () => {
   const config = parseCodexConfig(`\uFEFF{
     "enabled": true,
     "personal": { "label": " Codex Pro ", "home": " ~\\\\.codex-personal " },
-    "team": { "label": "", "home": "D:\\\\codex-team" }
+    "others": [
+      { "id": "team", "label": "", "home": "D:\\\\codex-team" },
+      { "id": "lab2", "label": "Codex Lab", "home": "" }
+    ]
   }`);
   assert.deepEqual(config, {
     enabled: true,
     personal: { label: 'Codex Pro', home: '~\\.codex-personal' },
-    team: { label: 'Codex Team', home: 'D:\\codex-team' },
+    others: [
+      { id: 'team', label: 'Codex 2', home: 'D:\\codex-team' },
+      { id: 'lab2', label: 'Codex Lab', home: '' },
+    ],
   });
 });
 
 test('missing fields leave the toggle alone and keep the defaults', () => {
-  const defaults = { personal: { label: 'Codex', home: '' }, team: { label: 'Codex Team', home: '' } };
+  const defaults = { personal: { label: 'Codex', home: '' }, others: [] };
   assert.deepEqual(parseCodexConfig('{}'), { enabled: undefined, ...defaults });
-  assert.deepEqual(parseCodexConfig('{"enabled":"yes","personal":[],"team":"x"}'), { enabled: undefined, ...defaults });
+  assert.deepEqual(parseCodexConfig('{"enabled":"yes","personal":[],"others":"x"}'), { enabled: undefined, ...defaults });
 });
 
-test('a v0.6.2 account list moves into the two slots', () => {
+test('the v0.7 Team slot becomes the first other account and keeps its history', () => {
+  const config = parseCodexConfig(`{
+    "personal": { "label": "Codex", "home": "~\\\\.codex-personal" },
+    "team": { "label": "Codex Team", "home": "~\\\\.codex-team" }
+  }`);
+  assert.deepEqual(config.others, [{ id: 'team', label: 'Codex Team', home: '~\\.codex-team' }]);
+  assert.equal(historyProvider(config.others[0].id), 'codex_team');
+  assert.deepEqual(parseCodexConfig('{"team":{"label":"Codex Team","home":""}}').others, []);
+});
+
+test('entries without a valid id get one from their folder, unique in the list', () => {
+  const text = `{ "others": [
+    { "label": "A", "home": "~\\\\.codex-team2" },
+    { "id": "Bad Id", "label": "B", "home": "~\\\\.CODEX-TEAM2" },
+    { "id": "team", "label": "C", "home": "x" },
+    { "id": "team", "label": "D", "home": "y" } ] }`;
+  const ids = parseCodexConfig(text).others.map(other => other.id);
+  assert.equal(ids[0], parseCodexConfig(text).others[0].id, 'same folder, same id');
+  assert.match(ids[0], /^f[a-z0-9]+$/);
+  assert.equal(new Set(ids).size, 4);
+  assert.ok(ids.every(id => /^[a-z0-9]{1,16}$/.test(id)));
+  assert.deepEqual(ids.slice(2), ['team', 'team2']);
+  const added = newAccountId([{ id: Date.now().toString(36) }]);
+  assert.match(added, /^[a-z0-9]{1,16}$/);
+});
+
+test('a v0.6.2 account list keeps every account', () => {
   const config = parseCodexConfig(`{
     "enabled": true,
     "accounts": [
@@ -32,10 +64,12 @@ test('a v0.6.2 account list moves into the two slots', () => {
     ]
   }`);
   assert.deepEqual(config.personal, { label: 'Codex Personal', home: '~\\.codex-personal' });
-  assert.deepEqual(config.team, { label: 'Codex Team', home: '~\\.codex-team' });
+  assert.deepEqual(config.others.map(other => [other.label, other.home]),
+    [['Codex Team', '~\\.codex-team'], ['Codex Lab', 'D:\\codex-lab']]);
+  assert.equal(config.others[0].id, 'team');
   const onlyTeam = parseCodexConfig('{"accounts":[{"name":"Codex Team","home":"~\\\\.codex-team"}]}');
   assert.deepEqual(onlyTeam.personal, { label: 'Codex', home: '' });
-  assert.deepEqual(onlyTeam.team, { label: 'Codex Team', home: '~\\.codex-team' });
+  assert.deepEqual(onlyTeam.others, [{ id: 'team', label: 'Codex Team', home: '~\\.codex-team' }]);
 });
 
 test('text that is not a JSON object is rejected', () => {
@@ -44,12 +78,17 @@ test('text that is not a JSON object is rejected', () => {
   }
 });
 
-test('Team is queried only when it has a folder; Personal is primary', () => {
+test('other accounts are queried only when they have a folder; Personal is primary', () => {
   const off = parseCodexConfig('{}');
   assert.deepEqual(codexAccounts(off), [{ key: 'personal', name: 'Codex', home: '', primary: true }]);
-  const both = parseCodexConfig('{"team":{"home":"~\\\\.codex-team"}}');
-  assert.deepEqual(codexAccounts(both).map(account => [account.key, account.primary]),
-    [['personal', true], ['team', false]]);
+  const three = parseCodexConfig(`{ "others": [
+    { "id": "team", "label": "Codex Team", "home": "~\\\\.codex-team" },
+    { "id": "off", "home": "" },
+    { "id": "team2", "label": "Codex Team 2", "home": "~\\\\.codex-team2" } ] }`);
+  assert.deepEqual(codexAccounts(three).map(account => [account.key, account.name, account.primary]),
+    [['personal', 'Codex', true], ['team', 'Codex Team', false], ['team2', 'Codex Team 2', false]]);
+  assert.deepEqual(codexAccounts(three).map(account => historyProvider(account.key)),
+    ['codex', 'codex_team', 'codex_team2']);
 });
 
 test('each account labels its rows with its own name', () => {

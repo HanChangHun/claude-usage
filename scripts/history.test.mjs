@@ -6,7 +6,7 @@ const HOUR = 3_600_000, DAY = 24 * HOUR;
 
 test('histogram bins and time labels follow the range length', () => {
   assert.deepEqual([6, 24, 168, 720, 2160].map(hours => binSize(hours * HOUR) / 60_000),
-    [15, 60, 360, 1440, 4320]);
+    [15, 60, 360, 1440, 1440]);
   assert.deepEqual([6, 24, 168, 720, 2160].map(hours => tickStep(hours * HOUR) / 60_000),
     [60, 360, 1440, 10080, 20160]);
 });

@@ -255,22 +255,28 @@ fn codex_home(home: Option<String>) -> Result<Option<PathBuf>, String> {
     Ok(Some(path))
 }
 
-/// `primary` marks the widget's Personal account, wherever its home is.
+/// `primary` marks the widget's Personal account, wherever its home is. Every
+/// other account passes the `id` from codex-accounts.json.
 #[tauri::command]
-pub async fn read_codex_usage(home: Option<String>, primary: bool) -> Result<Usage, String> {
+pub async fn read_codex_usage(
+    home: Option<String>,
+    primary: bool,
+    id: Option<String>,
+) -> Result<Usage, String> {
     let home = codex_home(home)?;
     // Accounts refresh one after another, each in its own app-server.
     let _guard = QUERY.lock().await;
     let result = query(home).await;
     let now = crate::now_ms();
-    // The local API follows the Personal account only. Usage history keeps the
-    // Team account under its own provider key, so the two logins never share
-    // history segments.
+    // The local API follows the Personal account only. Usage history keeps
+    // every other account under its own provider key (`codex_<id>`), so the
+    // logins never share history segments.
     if !primary {
-        if let Ok(usage) = &result {
+        let provider = id.as_deref().and_then(crate::history::codex_account_provider);
+        if let (Ok(usage), Some(provider)) = (&result, provider) {
             if snapshot::current()[1].status != Status::Disabled {
                 crate::history::record(
-                    "codex_team",
+                    &provider,
                     usage.account.as_ref().and_then(|a| a.email.as_deref()),
                     &usage.windows(),
                     now,

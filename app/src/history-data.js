@@ -30,14 +30,15 @@ export function seriesFor(samples, id) {
 }
 
 const MINUTE = 60_000, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
-const BIN_STEPS = [5, 10, 15, 30, 60, 120, 180, 360, 720, 1440, 2880, 4320, 10080].map(m => m * MINUTE);
+const BIN_STEPS = [5, 10, 15, 30, 60, 120, 180, 360, 720, 1440].map(m => m * MINUTE);
 const TICK_STEPS = [15, 30, 60, 120, 180, 360, 720, 1440, 2880, 10080, 20160, 43200].map(m => m * MINUTE);
 
 // The smallest step that splits the span into at most `count` parts.
 function stepFor(span, steps, count) {
   return steps.find(step => span / step <= count) ?? steps.at(-1);
 }
-// About 30 histogram bars and at most 7 time labels for any range.
+// About 30 histogram bars, each at most a day wide (so 90 days shows 90 daily
+// bars), and at most 7 time labels for any range.
 export const binSize = span => stepFor(span, BIN_STEPS, 30);
 export const tickStep = span => stepFor(span, TICK_STEPS, 7);
 

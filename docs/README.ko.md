@@ -53,7 +53,7 @@
 설정 맨 아래의 작은 세 막대 아이콘을 누르면 별도 창에서 Claude·Codex·Antigravity 사용률 기록을
 확인할 수 있습니다. 기존 1분 새로고침 결과에서 5분마다 한 번씩 저장하며 추가 API
 요청은 하지 않습니다. 6시간부터 90일까지의 기간이나, From·To 칸 또는 차트를 끌어서
-고른 기간(최대 90일)과 한도를 선택할 수 있습니다. 사용률과 증가량(%p)을 전환할 수 있고, 증가량은 기간에 맞춰 15분, 1시간, 6시간, 1일 등의 구간별로 합산합니다. 그래프에 마우스를 올리거나, 그래프를 선택한 뒤 방향키를 눌러 정확한 시각을 확인합니다.
+고른 기간(최대 90일)과 한도를 선택할 수 있습니다. 사용률과 증가량(%p)을 전환할 수 있고, 증가량은 기간에 맞춰 15분, 1시간, 6시간 또는 1일 단위로 합산합니다. 그래프에 마우스를 올리거나, 그래프를 선택한 뒤 방향키를 눌러 정확한 시각을 확인합니다.
 
 앱이 트레이에 있어도 기록하며, 종료 후 다시 실행해도 기록이 남습니다. PC나 앱이
 꺼진 시간은 채우지 않습니다. Codex와 Antigravity 기록은 설정의 “Show Codex usage”와 “Show Antigravity usage”를 따릅니다.
@@ -160,37 +160,42 @@ API 키를 입력할 필요가 없습니다. API 키 로그인만으로는 구�
 수 없습니다. Desktop 로그인은 CLI에서 해당 인증을 사용할 수 있을 때 재사용합니다.
 로그인이 만료되면 CLI에서 다시 로그인한 뒤 상단 새로고침을 눌러 주세요.
 
-위젯은 ChatGPT 계정을 두 개까지 표시합니다. **Personal**과 선택 사항인 **Team**입니다.
+위젯은 ChatGPT 계정을 개수 제한 없이 표시합니다. **Personal**과 직접 추가한 다른 계정입니다.
 각 계정은 T3 Code처럼 로그인 정보가 들어 있는 Codex 홈 폴더(`CODEX_HOME`)를 읽습니다.
-**설정 → Show Codex usage** 아래에서 폴더를 입력하거나 **Browse…**로 고르고, 필요하면
-행 이름도 바꿔 주세요. 기본 이름은 `Codex`와 `Codex Team`이므로 행은
-`Codex weekly`, `Codex Team weekly`로 표시됩니다.
+**설정 → Show Codex usage** 아래에서 폴더를 입력하거나 **Browse…**로 고르고, 행 이름을
+정해 주세요(예: `Codex Team`이면 행이 `Codex Team weekly`로 표시됩니다). **Add account**로
+계정을 아래에 하나 더 추가하고, **Remove**로 뺄 수 있습니다.
 
 - **Personal**은 항상 표시됩니다. 폴더를 비워 두면 기본 Codex 로그인(`~\.codex`,
   Codex CLI와 Codex 데스크톱 앱이 함께 쓰는 폴더)을 읽습니다. 데스크톱 앱에서 다른
   계정으로 로그인해도 이 행이 바뀌지 않게 하려면 별도 폴더를 지정해 주세요.
-- **Team**은 폴더가 비어 있으면 꺼져 있으므로, 계정이 하나뿐이면 Personal 행만 표시됩니다.
+- **다른 계정**은 목록 순서대로 표시되며, 폴더가 비어 있으면 꺼져 있습니다.
 
 경로 앞의 `~`는 사용자 폴더를 뜻합니다. 각 폴더에는 Codex 로그인이 이미 있어야 합니다.
 새로 만들려면 Codex가 폴더를 만들지 않으므로 폴더를 먼저 만들고, `CODEX_HOME`을 그
 폴더로 지정한 뒤 `codex login`을 실행해 주세요(PowerShell:
-`mkdir $HOME\.codex-team; $env:CODEX_HOME="$HOME\.codex-team"; codex login`). 두 계정은
+`mkdir $HOME\.codex-team; $env:CODEX_HOME="$HOME\.codex-team"; codex login`). 모든 계정은
 같은 60초 주기에 차례로 갱신되고, 설정에는 계정마다 요금제와 이메일이 나타납니다.
 사용량 기록은 계정마다 따로 남고, 기록 창에서 계정별 버튼으로 나눠 볼 수 있습니다. Local API는 Personal 계정만 다룹니다.
 
-Codex 표시 여부와 두 계정 설정은
+Codex 표시 여부와 계정 설정은
 `%APPDATA%\io.github.hanchanghun.claude-usage\codex-accounts.json`에 저장되므로,
 설정 화면을 열지 않고 스크립트로도 지정할 수 있습니다. 파일을 고치면 다음 갱신 때
 반영되고, JSON 형식이 잘못되면 설정 화면에 오류를 표시하고 이전 설정을 유지합니다.
 `enabled`가 없으면 표시 여부는 바꾸지 않고, `label`이 비어 있으면 기본 이름을 씁니다.
-v0.6.x의 `accounts` 목록은 다음 실행 때 두 슬롯으로 옮겨집니다. 이름에 "personal"이
-들어간 계정은 Personal로, 그 밖의 첫 계정은 Team으로 들어갑니다.
+`others`의 각 항목에는 사용량 기록을 구분하는 `id`가 있고, `id`가 없으면 폴더 경로로 정합니다.
+v0.7~v0.11의 `team` 칸은 첫 번째 다른 계정이 되며 기존 기록을 그대로 이어 갑니다.
+v0.6.x의 `accounts` 목록은 다음 실행 때 옮겨지며, 이름에 "personal"이 들어간 계정은
+Personal로, 나머지는 순서대로 다른 계정으로 들어갑니다.
 
 ```json
 {
   "enabled": true,
   "personal": { "label": "Codex", "home": "" },
-  "team": { "label": "Codex Team", "home": "~\\.codex-team" }
+  "others": [
+    { "id": "team", "label": "Codex Team", "home": "~\\.codex-team" },
+    { "label": "Codex Team 2", "home": "~\\.codex-team2" }
+  ]
 }
 ```
 

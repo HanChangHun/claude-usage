@@ -1,5 +1,5 @@
 import { seriesFor, nearestPoint, binSize, tickStep, boundaries, binRises } from './history-data.js';
-import { parseCodexConfig } from './codex.js';
+import { parseCodexConfig, codexAccounts, historyProvider } from './codex.js';
 
 const $ = id => document.getElementById(id);
 const NS = 'http://www.w3.org/2000/svg';
@@ -17,7 +17,7 @@ const toField = ts => new Date(ts - new Date(ts).getTimezoneOffset() * MINUTE).t
 const fromField = value => (value ? new Date(value).getTime() : NaN);
 let provider = localStorage.getItem('codex-usage-enabled') === 'true' ? 'codex' : 'claude';
 // Button and limit names; the Codex ones follow codex-accounts.json.
-const names = { claude: 'Claude', codex: 'Codex', codex_team: 'Codex Team', antigravity: 'Antigravity' };
+const names = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity' };
 const isCodex = () => provider.startsWith('codex');
 let mode = 'usage', data = null, points = [], bins = [], step = HOUR, sequence = 0;
 let xScale, yScale, selected = null, dragBand = null, current = -1, drag = null;
@@ -214,8 +214,12 @@ function choosePeriod(start, end) {
   void refresh();
 }
 
-document.querySelectorAll('button[data-provider]').forEach(button => button.addEventListener('click', () => {
-  provider = button.dataset.provider;
+function bindProvider(button) {
+  button.addEventListener('click', () => selectProvider(button.dataset.provider));
+}
+
+function selectProvider(next) {
+  provider = next;
   data = null;
   // Clear the old provider while loading so it cannot be mistaken for the new one.
   $('historyChart').replaceChildren();
@@ -228,7 +232,8 @@ document.querySelectorAll('button[data-provider]').forEach(button => button.addE
   $('historyEmpty').textContent = 'Loading history…';
   setPressed('provider', provider);
   void refresh();
-}));
+}
+document.querySelectorAll('button[data-provider]').forEach(bindProvider);
 document.querySelectorAll('[data-mode]').forEach(button => button.addEventListener('click', () => { mode = button.dataset.mode; render(); }));
 $('historyLimit').addEventListener('change', render);
 $('historyRange').addEventListener('change', refresh);
@@ -298,19 +303,30 @@ $('historyChart').addEventListener('pointercancel', () => {
   dragBand?.setAttribute('visibility', 'hidden');
 });
 
-// The Team button appears only while a Team account is set in codex-accounts.json.
+// Each Codex account with a folder in codex-accounts.json gets a button after
+// Personal, in the same order as the widget rows.
 async function loadAccounts() {
   try {
     const file = await window.__TAURI__.core.invoke('read_codex_config');
     if (file?.text == null) return;
-    const { personal, team } = parseCodexConfig(file.text);
-    names.codex = personal.label;
-    names.codex_team = team.label;
-    const teamButton = document.querySelector('button[data-provider="codex_team"]');
-    document.querySelector('button[data-provider="codex"]').textContent = names.codex;
-    teamButton.textContent = names.codex_team;
-    teamButton.hidden = !team.home;
-  } catch { /* keep the default names; Team stays hidden */ }
+    const personalButton = document.querySelector('button[data-provider="codex"]');
+    let previous = personalButton;
+    for (const account of codexAccounts(parseCodexConfig(file.text))) {
+      const key = historyProvider(account.key);
+      names[key] = account.name;
+      if (account.primary) {
+        personalButton.textContent = account.name;
+        continue;
+      }
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.provider = key;
+      button.textContent = account.name;
+      bindProvider(button);
+      previous.after(button);
+      previous = button;
+    }
+  } catch { /* keep the default names and only the Personal button */ }
 }
 
 await loadAccounts();

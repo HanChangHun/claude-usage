@@ -34,7 +34,11 @@ button:focus-visible, input:focus-visible + .toggle-slider { outline: 2px solid 
 #codexAccount > div:empty { display: none; }
 .codex-folders { display: flex; flex-direction: column; gap: 0.5rem; }
 .codex-slot { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.4rem; }
-.codex-slot-title, .codex-label-input { grid-column: 1 / -1; }
+.codex-slot-title, .codex-slot-head, .codex-label-input { grid-column: 1 / -1; }
+.codex-others { display: flex; flex-direction: column; gap: 0.5rem; }
+.codex-others:empty { display: none; }
+.codex-slot-head { display: flex; align-items: center; justify-content: space-between; gap: 0.4rem; }
+.codex-add { align-self: flex-start; }
 .codex-slot-title { font-size: 0.74rem; line-height: 1.5; color: var(--text); }
 .codex-input { min-width: 0; padding: 0.42rem 0.6rem; background: var(--bg-sunk); border: 1px solid var(--border); border-radius: 6px; color: var(--text); font: inherit; font-size: 0.78rem; user-select: text; }
 .codex-input::placeholder { color: var(--text-faint); }

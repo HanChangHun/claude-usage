@@ -90,19 +90,15 @@
       </div>
       <p class="codex-help">Uses your Codex CLI ChatGPT login. No separate widget sign-in.</p>
       <div class="codex-folders hidden" id="codexFolders">
-        <p class="codex-help">Each account reads the Codex home folder (CODEX_HOME) that holds its login. Leave Personal empty for the default login. Team is optional and stays off while its folder is empty.</p>
+        <p class="codex-help">Each account reads the Codex home folder (CODEX_HOME) that holds its login. Leave Personal empty for the default login. Other accounts stay off while their folder is empty.</p>
         <div class="codex-slot" data-slot="personal" role="group" aria-label="Personal Codex account">
           <span class="codex-slot-title">Personal</span>
           <input class="codex-input codex-label-input" data-field="label" type="text" spellcheck="false" autocomplete="off" maxlength="24" placeholder="Codex" aria-label="Personal row label">
           <input class="codex-input" data-field="home" type="text" spellcheck="false" autocomplete="off" placeholder="Default login (~\.codex)" aria-label="Personal Codex home folder">
           <button class="settings-btn" data-action="browse" type="button">Browse…</button>
         </div>
-        <div class="codex-slot" data-slot="team" role="group" aria-label="Team Codex account">
-          <span class="codex-slot-title">Team</span>
-          <input class="codex-input codex-label-input" data-field="label" type="text" spellcheck="false" autocomplete="off" maxlength="24" placeholder="Codex Team" aria-label="Team row label">
-          <input class="codex-input" data-field="home" type="text" spellcheck="false" autocomplete="off" placeholder="Off. Folder, e.g. ~\.codex-team" aria-label="Team Codex home folder">
-          <button class="settings-btn" data-action="browse" type="button">Browse…</button>
-        </div>
+        <div class="codex-others" id="codexOthers"></div>
+        <button class="settings-btn codex-add" id="codexAdd" type="button">Add account</button>
         <p class="codex-help codex-config-note" id="codexConfigNote" role="status" aria-live="polite"></p>
       </div>
       <div class="settings-row">

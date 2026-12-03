@@ -62,7 +62,7 @@ shows Claude, enabled Codex (each account on its own button) and enabled
 Antigravity quota history, with a limit selector. Pick a range from 6 hours to
 90 days, or any period up to 90 days with the From and To fields or by dragging
 across the chart. Switch between usage percentage and the rise in percentage
-points, which is added up per 15 minutes, hour, 6 hours, day or more to fit the
+points, which is added up per 15 minutes, hour, 6 hours or day to fit the
 period. Hover over the chart, or focus it and use the arrow keys, for exact local
 timestamps.
 
@@ -171,41 +171,47 @@ no additional browser login, cookies or API key. API-key-only authentication doe
 not provide subscription quotas. If authentication expires, sign in again through
 Codex CLI and click Refresh. A Desktop login is reused only if the CLI can access it.
 
-The widget can show two ChatGPT accounts, **Personal** and an optional **Team**.
-Each reads the Codex home folder (`CODEX_HOME`) that holds its login, as T3 Code
-and similar tools do. Set them under **Settings → Show Codex usage**. Type a folder
-or pick it with **Browse…**, and change the row label if you like (`Codex` and
-`Codex Team` by default, so rows read `Codex weekly` and `Codex Team weekly`).
+The widget can show any number of ChatGPT accounts: **Personal** and the other
+accounts you add. Each reads the Codex home folder (`CODEX_HOME`) that holds its
+login, as T3 Code and similar tools do. Set them under **Settings → Show Codex
+usage**. Type a folder or pick it with **Browse…**, and name the row (for example
+`Codex Team`, so the row reads `Codex Team weekly`). **Add account** adds another
+one below the others, and **Remove** takes one out.
 
 - **Personal** is always shown. Leave its folder empty to use the default Codex
   login (`~\.codex`, the one Codex CLI and the Codex desktop app share). Give it a
   folder of its own if signing in to the desktop app with another account should
   not change this row.
-- **Team** stays off while its folder is empty, so a single-account setup shows
-  only the Personal rows.
+- **Other accounts** are shown in their listed order and stay off while their
+  folder is empty.
 
 A leading `~` means your user folder. Each folder must already hold a Codex
 login; to create one, create the folder first, because Codex does not, then run
 `codex login` with `CODEX_HOME` set to it (PowerShell:
-`mkdir $HOME\.codex-team; $env:CODEX_HOME="$HOME\.codex-team"; codex login`). Both
+`mkdir $HOME\.codex-team; $env:CODEX_HOME="$HOME\.codex-team"; codex login`). All
 accounts refresh one after another on the same 60-second cycle, and each account's
 plan and email appear in Settings. Usage history keeps each account apart, with
 its own button in the history window. The Local API follows the Personal account
 only.
 
-The Codex toggle and both accounts live in
+The Codex toggle and the accounts live in
 `%APPDATA%\io.github.hanchanghun.claude-usage\codex-accounts.json`, so a script can
 set them up without opening Settings. Edits to the file apply on the next refresh; if
 it is not valid JSON, Settings shows an error and keeps the previous settings. A
 missing `enabled` leaves the toggle as it is, and an empty `label` uses the default.
-A v0.6.x `accounts` list moves into the two slots on the next launch. An account
-named "personal" becomes Personal, and the first other one becomes Team.
+Each entry in `others` has an `id` that names its usage history; an entry without
+one gets an id from its folder. The `team` slot of v0.7 to v0.11 becomes the first
+other account and keeps its history. A v0.6.x `accounts` list moves over on the
+next launch: an account named "personal" becomes Personal, and the rest follow.
 
 ```json
 {
   "enabled": true,
   "personal": { "label": "Codex", "home": "" },
-  "team": { "label": "Codex Team", "home": "~\\.codex-team" }
+  "others": [
+    { "id": "team", "label": "Codex Team", "home": "~\\.codex-team" },
+    { "label": "Codex Team 2", "home": "~\\.codex-team2" }
+  ]
 }
 ```
 

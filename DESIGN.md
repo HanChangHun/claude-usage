@@ -84,15 +84,15 @@ Usage history opens from a quiet three-bar icon at the bottom of Settings.
 Keep the compact widget geometry unchanged. The separate history window uses
 the same dark palette, with orange Claude and muted lavender Codex charts.
 Use actual five-minute observations, a stepped percentage line, and optional
-percentage-point change bars that add up the rise in about 30 clock-aligned
-bins (15 minutes for 6 hours, an hour for 24 hours, up to 3 days for 90 days).
+percentage-point change bars that add up the rise in clock-aligned bins of at
+most a day (15 minutes for 6 hours, an hour for 24 hours, a day for 30 and 90 days).
 Time labels sit on clock boundaries. A period is a preset or a custom From and
 To pair, also set by dragging across the chart. Never smooth, backfill, join different account
 segments, or count a quota reset as consumption. Exact local timestamps must be
 available through pointer inspection and arrow keys on the focused chart, with
 no separate slider.
-A Team Codex account, when set, gets its own provider button named after its
-label and its own history, in the same lavender. Antigravity history uses a
+Every other Codex account with a folder gets its own provider button named after
+its label and its own history (`codex_<id>`), in the same lavender. Antigravity history uses a
 muted teal and its button appears while Show Antigravity usage is on; agy
 reports no account, so each sign-in error starts a new segment. Two readings belong to one
 quota cycle when their reported reset times differ by at most 5 minutes, since

@@ -126,7 +126,7 @@ impl History {
     /// Reads one provider's samples from `start` to `end` (ms). A period spans
     /// at most the kept 90 days, so a read opens at most 91 daily files.
     fn read(&self, provider: &str, start: i64, end: i64) -> Result<HistoryView, String> {
-        if !["claude", "codex", "codex_team", "antigravity"].contains(&provider)
+        if !known_provider(provider)
             || start <= 0
             || end <= start
             || end - start > RETENTION_DAYS * DAY_MS
@@ -169,6 +169,24 @@ impl History {
 }
 
 static STORE: OnceLock<Mutex<History>> = OnceLock::new();
+
+/// The history provider of a Codex account other than Personal, from its id in
+/// codex-accounts.json (1 to 16 lowercase letters or digits).
+pub fn codex_account_provider(id: &str) -> Option<String> {
+    let valid = (1..=16).contains(&id.len())
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit());
+    valid.then(|| format!("codex_{id}"))
+}
+
+fn known_provider(provider: &str) -> bool {
+    matches!(provider, "claude" | "codex" | "antigravity")
+        || provider
+            .strip_prefix("codex_")
+            .and_then(codex_account_provider)
+            .is_some()
+}
 
 pub fn init(directory: PathBuf) {
     let _ = STORE.set(Mutex::new(History::new(directory.join("usage-history-v1"))));
@@ -310,6 +328,16 @@ mod tests {
         assert_eq!(team.samples[0].windows[0].used_percent, 50.0);
         assert!(s.read("antigravity", now - DAY_MS, now).unwrap().samples.is_empty());
         fs::remove_dir_all(s.directory).unwrap();
+    }
+    #[test]
+    fn each_codex_account_id_names_one_history() {
+        assert_eq!(codex_account_provider("team").as_deref(), Some("codex_team"));
+        assert_eq!(codex_account_provider("mio2k3x").as_deref(), Some("codex_mio2k3x"));
+        for id in ["", "Team", "a_b", "../x", "abcdefghijklmnopq"] {
+            assert_eq!(codex_account_provider(id), None, "{id}");
+        }
+        assert!(known_provider("codex_team") && known_provider("codex_f1x2"));
+        assert!(!known_provider("codex_") && !known_provider("codex_Team") && !known_provider("gemini"));
     }
     #[test]
     fn retention_and_partial_records_preserve_valid_history() {
