@@ -17,7 +17,7 @@
 
 If this saves you a few quota checks, a GitHub star helps other Claude users find it.
 
-[Features](#-features) • [Install](#-install-windows) • [How it works](#-how-it-works) • [Privacy](#-privacy--security) • [Build](#-building-from-source)
+[Features](#-features) • [Install](#-install-windows) • [Sign in](#sign-in-with-email) • [How it works](#-how-it-works) • [Privacy](#-privacy--security) • [Build](#-building-from-source)
 
 </div>
 
@@ -62,8 +62,8 @@ Click the small three-bar icon at the left of the bottom bar. A separate window
 shows Claude, enabled Codex (each account on its own button) and enabled
 Antigravity quota history, with a limit selector. Pick a range from 6 hours to
 90 days, or any period up to 90 days with the From and To fields or by dragging
-across the chart. Switch between usage percentage and the rise in percentage
-points, which is added up per 15 minutes, hour, 6 hours or day to fit the
+across the chart. **Usage %** shows the share of your quota used. **Change**
+shows the increase in percentage points over intervals that adapt to the selected
 period. Hover over the chart, or focus it and use the arrow keys, for exact local
 timestamps.
 
@@ -89,9 +89,19 @@ segments have no identity labels. History starts after installing this version.
 
 1. Download the latest **setup .exe** from [Releases](https://github.com/HanChangHun/claude-usage/releases/latest).
 2. Double-click → **More info → Run anyway** (Windows SmartScreen will warn about an unknown publisher; the binary isn't code-signed).
-3. Done. The widget appears in your tray; sign in to claude.ai once when prompted.
+3. Open Claude Usage from the system tray.
 
 > After this single install, every future release self-applies via the in-app updater.
+
+### Sign in with email
+
+**Signed up with Google?** Use the same email address you use for Claude. The widget’s sign-in window [doesn’t support Google sign-in](https://github.com/HanChangHun/claude-usage/issues/3#issuecomment-7731637235).
+
+1. Click **Sign in to claude.ai** in the widget if the sign-in window isn't already open.
+2. Choose **Continue with email** and follow Claude’s instructions.
+3. Return to the widget to check your usage.
+
+![Email sign-in walkthrough with an illustrated email step and sample usage](assets/claude-sign-in.gif)
 
 ---
 

@@ -17,7 +17,7 @@
 
 이 위젯이 사용량 확인 몇 번을 덜어줬다면, GitHub 스타 하나가 다른 Claude 사용자들이 발견하는 데 도움이 됩니다.
 
-[기능](#-기능) • [설치](#-설치-windows) • [동작 원리](#-동작-원리) • [개인정보](#-개인정보--보안) • [빌드](#-소스에서-빌드)
+[기능](#-기능) • [설치](#-설치-windows) • [로그인](#이메일로-로그인) • [동작 원리](#-동작-원리) • [개인정보](#-개인정보--보안) • [빌드](#-소스에서-빌드)
 
 </div>
 
@@ -54,7 +54,8 @@
 하단 막대 왼쪽의 작은 세 막대 아이콘을 누르면 별도 창에서 Claude·Codex·Antigravity 사용률 기록을
 확인할 수 있습니다. 기존 1분 새로고침 결과에서 5분마다 한 번씩 저장하며 추가 API
 요청은 하지 않습니다. 6시간부터 90일까지의 기간이나, From·To 칸 또는 차트를 끌어서
-고른 기간(최대 90일)과 한도를 선택할 수 있습니다. 사용률과 증가량(%p)을 전환할 수 있고, 증가량은 기간에 맞춰 15분, 1시간, 6시간 또는 1일 단위로 합산합니다. 그래프에 마우스를 올리거나, 그래프를 선택한 뒤 방향키를 눌러 정확한 시각을 확인합니다.
+고른 기간(최대 90일)과 한도를 선택할 수 있습니다. **Usage %**는 사용률을, **Change**는 구간별 증가량(%p)을 보여 줍니다.
+구간 길이는 선택한 기간에 따라 달라집니다. 그래프에 마우스를 올리거나, 그래프를 선택한 뒤 방향키를 눌러 정확한 시각을 확인합니다.
 
 앱이 트레이에 있어도 기록하며, 종료 후 다시 실행해도 기록이 남습니다. PC나 앱이
 꺼진 시간은 채우지 않습니다. Codex와 Antigravity 기록은 설정의 “Show Codex usage”와 “Show Antigravity usage”를 따릅니다.
@@ -76,9 +77,19 @@
 
 1. [Releases](https://github.com/HanChangHun/claude-usage/releases/latest)에서 최신 **설치 파일(setup .exe)** 다운로드.
 2. 더블클릭 → **추가 정보 → 실행**을 누르세요 (코드 사이닝 안 된 바이너리라 Windows SmartScreen이 경고합니다).
-3. 끝. 트레이에 위젯이 뜨고, 처음 한 번 claude.ai에 로그인하면 됩니다.
+3. 시스템 트레이에서 Claude Usage를 엽니다.
 
 > 이 한 번의 설치 이후, 모든 새 릴리스는 인앱 업데이터로 자동 적용됩니다.
+
+### 이메일로 로그인
+
+**Google로 가입하셨나요?** Claude 계정에 등록된 이메일 주소를 그대로 사용하세요. 위젯의 로그인 창에서는 [Google 로그인을 지원하지 않습니다](https://github.com/HanChangHun/claude-usage/issues/3#issuecomment-7731637235).
+
+1. 로그인 창이 열리지 않았다면 위젯에서 **Sign in to claude.ai**를 누릅니다.
+2. **Continue with email**을 선택하고 Claude의 안내에 따라 로그인합니다.
+3. 위젯으로 돌아와 사용량을 확인합니다.
+
+![이메일 로그인 순서와 예시 사용량을 보여 주는 애니메이션](../assets/claude-sign-in.gif)
 
 ---
 
@@ -177,7 +188,9 @@ API 키를 입력할 필요가 없습니다. API 키 로그인만으로는 구�
 폴더로 지정한 뒤 `codex login`을 실행해 주세요(PowerShell:
 `mkdir $HOME\.codex-team; $env:CODEX_HOME="$HOME\.codex-team"; codex login`). 모든 계정은
 같은 갱신 주기에 차례로 갱신되고, 설정에는 계정마다 요금제와 이메일이 나타납니다.
-사용량 기록은 계정마다 따로 남고, 기록 창에서 계정별 버튼으로 나눠 볼 수 있습니다. Local API는 Personal 계정만 다룹니다.
+사용량 기록은 계정마다 따로 남고, 기록 창에서 계정별 버튼으로 나눠 볼 수 있습니다.
+Local API의 `providers.codex`는 Personal 계정을 가리킵니다. v0.13.0 이후의 `main` 브랜치에서는
+`codex_accounts`로 설정한 계정별 사용량도 조회할 수 있습니다.
 
 Codex 표시 여부와 계정 설정은
 `%APPDATA%\io.github.hanchanghun.claude-usage\codex-accounts.json`에 저장되므로,

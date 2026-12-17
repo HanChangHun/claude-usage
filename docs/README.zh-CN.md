@@ -17,7 +17,7 @@
 
 如果它帮你省下了几次配额查询,欢迎点个 GitHub Star,让更多 Claude 用户发现它。
 
-[功能](#-功能) • [安装](#-安装-windows) • [工作原理](#-工作原理) • [隐私](#-隐私与安全) • [构建](#-从源码构建)
+[功能](#-功能) • [安装](#-安装-windows) • [登录](#使用邮箱登录) • [工作原理](#-工作原理) • [隐私](#-隐私与安全) • [构建](#-从源码构建)
 
 </div>
 
@@ -52,8 +52,9 @@
 ### 使用量历史
 
 点击底栏左侧的小型三条柱线图标，在独立窗口中查看 Claude、Codex（每个账号单独一个按钮）和 Antigravity 配额历史。
-每五分钟保存一次已有刷新结果，不增加 API 请求。可选择 6 小时到 90 天的范围，或用 From/To 字段、在图表上拖动选择任意时段（最多 90 天），
-切换使用百分比和按 15 分钟、1 小时、6 小时或 1 天汇总的百分点增量，并将鼠标移到图表上，或聚焦图表后按方向键，查看准确的本地时间。
+每五分钟保存一次已有刷新结果，不增加 API 请求。可选择 6 小时到 90 天的预设范围，也可以填写 From 和 To 或在图表上拖动，选择最长 90 天的任意时段。
+**Usage %** 显示使用率，**Change** 显示每个时间段内使用率增加了多少个百分点。时间段的长度会随所选范围自动调整。
+将鼠标移到图表上，或聚焦图表后按方向键，即可查看准确的本地时间。
 
 应用在托盘中时仍会记录，重启后记录保留。应用或电脑关闭期间不补数据。
 Codex 与 Antigravity 记录分别遵循“Show Codex usage”和“Show Antigravity usage”设置。共享账号的数据包含所有人的使用量，
@@ -74,9 +75,19 @@ Codex 与 Antigravity 记录分别遵循“Show Codex usage”和“Show Antigra
 
 1. 从 [Releases](https://github.com/HanChangHun/claude-usage/releases/latest) 下载最新的 **安装程序(setup .exe)**。
 2. 双击 → **更多信息 → 仍要运行**(由于二进制文件未代码签名,Windows SmartScreen 会发出警告)。
-3. 完成。托盘中会出现小工具;按提示登录 claude.ai 一次即可。
+3. 从系统托盘打开 Claude Usage。
 
 > 这一次性安装之后,每个新版本都会通过应用内更新器自动应用。
+
+### 使用邮箱登录
+
+**通过 Google 注册了 Claude？** 请使用与 Claude 账号关联的同一个邮箱地址。小工具的登录窗口[不支持 Google 登录](https://github.com/HanChangHun/claude-usage/issues/3#issuecomment-7731637235)。
+
+1. 如果登录窗口尚未打开，在小工具中点击 **Sign in to claude.ai**。
+2. 选择 **Continue with email**，按 Claude 的提示完成登录。
+3. 返回小工具查看使用量。
+
+![使用邮箱登录的步骤和示例用量](../assets/claude-sign-in.gif)
 
 ---
 
