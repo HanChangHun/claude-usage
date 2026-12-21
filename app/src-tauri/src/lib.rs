@@ -6,6 +6,7 @@ pub mod cli;
 mod codex;
 mod history;
 mod local_api;
+mod placement;
 mod policy;
 mod snapshot;
 
@@ -19,7 +20,6 @@ use tauri::{
     AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder,
 };
 use tauri_plugin_autostart::ManagerExt;
-use tauri_plugin_window_state::{AppHandleExt as _, StateFlags};
 use url::Url;
 
 const CLAUDE_BASE: &str = "https://claude.ai/";
@@ -31,11 +31,6 @@ const KOFI_URL: &str = "https://ko-fi.com/edgetpu";
 const POLL_CHOICES_SECS: [u64; 3] = [60, 120, 300];
 static POLL_SECS: AtomicU64 = AtomicU64::new(POLL_CHOICES_SECS[0]);
 static POLL_CHANGED: LazyLock<tokio::sync::Notify> = LazyLock::new(tokio::sync::Notify::new);
-
-// Remember only the widget's size and position. VISIBLE is deliberately
-// left out: closing hides to the tray, so a Quit while hidden would restore
-// the window hidden next time and look like a failed launch.
-const WINDOW_STATE: StateFlags = StateFlags::SIZE.union(StateFlags::POSITION);
 
 // Surface the claude.ai sign-in window only after this many consecutive
 // auth-looking failures. Avoids spurious pop-ups when WebView2 is still
@@ -113,13 +108,8 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
             show_main(app);
         }))
-        .plugin(
-            tauri_plugin_window_state::Builder::new()
-                .with_state_flags(WINDOW_STATE)
-                // The hidden claude.ai window keeps its default geometry.
-                .with_denylist(&["claude"])
-                .build(),
-        )
+        .plugin(placement::plugin())
+        .on_window_event(placement::on_window_event)
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             None,
@@ -135,13 +125,11 @@ pub fn run() {
             history::init(app.path().app_local_data_dir()?);
 
             // ---- Main widget window ----
-            // Built hidden: the window-state plugin restores the saved geometry
-            // while the window is created, so showing afterwards avoids a flash
-            // at the default position.
+            // Validate geometry before the first show.
             let main = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("Claude Usage")
-                .inner_size(440.0, 420.0)
-                .min_inner_size(300.0, 180.0)
+                .inner_size(placement::MAIN_SIZE.0, placement::MAIN_SIZE.1)
+                .min_inner_size(placement::MAIN_MIN.0, placement::MAIN_MIN.1)
                 .resizable(true)
                 .visible(false)
                 // Frameless: the in-app topbar is the titlebar (drag region + ─/✕).
@@ -150,7 +138,10 @@ pub fn run() {
                 .decorations(false)
                 .build()?;
             #[cfg(target_os = "windows")]
-            if let Err(error) = alt_tab::install(main.hwnd()?.0 as isize) {
+            if let Err(error) = alt_tab::install_with_display_listener(
+                main.hwnd()?.0 as isize,
+                placement::display_listener(app.handle()),
+            ) {
                 eprintln!("Alt+Tab integration unavailable: {error}");
             }
 
@@ -167,6 +158,8 @@ pub fn run() {
 
             // ---- System tray ----
             let show_item = MenuItem::with_id(app, "show", "Show window", true, None::<&str>)?;
+            let reset_item =
+                MenuItem::with_id(app, "reset", "Reset Window Position", true, None::<&str>)?;
             let refresh_item =
                 MenuItem::with_id(app, "refresh", "Refresh now", true, None::<&str>)?;
             let sep1 = PredefinedMenuItem::separator(app)?;
@@ -193,6 +186,7 @@ pub fn run() {
                 app,
                 &[
                     &show_item,
+                    &reset_item,
                     &refresh_item,
                     &sep1,
                     &autostart_item,
@@ -209,6 +203,7 @@ pub fn run() {
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "show" => show_main(app),
+                    "reset" => placement::show(app, true),
                     "refresh" => trigger_fetch(app.clone()),
                     "autostart" => {
                         let _ = toggle_autostart(app);
@@ -244,7 +239,10 @@ pub fn run() {
                     loop {
                         let wait = Duration::from_secs(POLL_SECS.load(Ordering::SeqCst));
                         let changed = POLL_CHANGED.notified();
-                        if tokio::time::timeout_at(started + wait, changed).await.is_err() {
+                        if tokio::time::timeout_at(started + wait, changed)
+                            .await
+                            .is_err()
+                        {
                             break;
                         }
                     }
@@ -261,12 +259,6 @@ pub fn run() {
         .on_window_event(|window, event| match event {
             // Close-to-tray for both windows: hide instead of quit
             tauri::WindowEvent::CloseRequested { api, .. } => {
-                if window.label() == "main" {
-                    // The plugin only writes on a clean exit, which a tray app
-                    // rarely gets (Windows shutdown just kills it). Persist the
-                    // geometry before hiding.
-                    let _ = window.app_handle().save_window_state(WINDOW_STATE);
-                }
                 if window.label() == "main" || window.label() == "claude" {
                     let _ = window.hide();
                     api.prevent_close();
@@ -284,11 +276,6 @@ pub fn run() {
                 if window.label() == "main" && window.is_minimized().unwrap_or(false) =>
             {
                 let _ = window.hide();
-            }
-            // Also persist whenever the widget loses focus, so the last move or
-            // resize survives a Windows shutdown without an explicit Quit.
-            tauri::WindowEvent::Focused(false) if window.label() == "main" => {
-                let _ = window.app_handle().save_window_state(WINDOW_STATE);
             }
             _ => {}
         })
@@ -333,13 +320,14 @@ async fn manual_refresh(app: AppHandle) {
 async fn open_usage_history(app: AppHandle) -> Result<(), String> {
     if let Some(window) = app.get_webview_window("history") {
         window.unminimize().map_err(|e| e.to_string())?;
+        placement::repair_history(&window);
         window.show().map_err(|e| e.to_string())?;
         return window.set_focus().map_err(|e| e.to_string());
     }
     WebviewWindowBuilder::new(&app, "history", WebviewUrl::App("history.html".into()))
         .title("Usage history")
-        .inner_size(920.0, 640.0)
-        .min_inner_size(540.0, 420.0)
+        .inner_size(placement::HISTORY_SIZE.0, placement::HISTORY_SIZE.1)
+        .min_inner_size(placement::HISTORY_MIN.0, placement::HISTORY_MIN.1)
         .build()
         .map_err(|e| e.to_string())?;
     Ok(())
@@ -384,11 +372,7 @@ fn open_kofi() {
 }
 
 fn show_main(app: &AppHandle) {
-    if let Some(w) = app.get_webview_window("main") {
-        let _ = w.unminimize();
-        let _ = w.show();
-        let _ = w.set_focus();
-    }
+    placement::show(app, false);
 }
 
 fn show_claude_login(app: &AppHandle) {

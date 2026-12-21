@@ -9,7 +9,13 @@
 
 #[cfg(windows)]
 mod windows {
-    use std::{cell::Cell, ffi::c_void, ptr, rc::Rc};
+    use std::{
+        cell::Cell,
+        ffi::c_void,
+        ptr,
+        rc::Rc,
+        time::{Duration, Instant},
+    };
 
     type Hwnd = *mut c_void;
     type Hresult = i32;
@@ -30,6 +36,13 @@ mod windows {
     const SWP_HIDEWINDOW: u32 = 0x0080;
     const WM_STYLECHANGING: u32 = 0x007c;
     const WM_NCDESTROY: u32 = 0x0082;
+    const WM_DISPLAYCHANGE: u32 = 0x007e;
+    const WM_DPICHANGED: u32 = 0x02e0;
+    const WM_SETTINGCHANGE: u32 = 0x001a;
+    const SPI_SETWORKAREA: usize = 0x002f;
+    const WM_TIMER: u32 = 0x0113;
+    const DISPLAY_TIMER: usize = 0x4857_4453;
+    const DISPLAY_SETTLE_MS: u32 = 1500;
     const FRAME_REFRESH: u32 = 0x0020 | 0x0001 | 0x0002 | 0x0004 | 0x0010;
 
     #[repr(C)]
@@ -111,6 +124,13 @@ mod windows {
         ) -> i32;
         fn RegisterWindowMessageW(name: *const u16) -> u32;
         fn PostMessageW(hwnd: Hwnd, message: u32, wparam: usize, lparam: isize) -> i32;
+        fn SetTimer(
+            hwnd: Hwnd,
+            id: usize,
+            interval: u32,
+            proc: Option<unsafe extern "system" fn(Hwnd, u32, usize, u32)>,
+        ) -> usize;
+        fn KillTimer(hwnd: Hwnd, id: usize) -> i32;
     }
     #[link(name = "kernel32")]
     extern "system" {
@@ -290,10 +310,56 @@ mod windows {
         queued: Cell<bool>,
         busy: Cell<bool>,
         size_state: Cell<usize>,
+        display_notify: Box<dyn Fn(bool)>,
+        display_deadline: Cell<Option<Instant>>,
+        notifying: Cell<bool>,
         enabled: Cell<bool>,
         closed: Cell<bool>,
     }
     impl State {
+        fn notify_display(&self, mut stable: bool) {
+            // A restore can itself trigger a DPI change. Deliver the new state
+            // after the current callback returns, without re-entering it.
+            if self.notifying.replace(true) {
+                return;
+            }
+            loop {
+                if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    (self.display_notify)(stable)
+                }))
+                .is_err()
+                {
+                    eprintln!("Widget display listener panicked");
+                }
+                if self.closed.get() || self.display_deadline.get().is_none() == stable {
+                    break;
+                }
+                stable = !stable;
+            }
+            self.notifying.set(false);
+        }
+
+        unsafe fn display_changed(&self) {
+            let deadline = Instant::now() + Duration::from_millis(DISPLAY_SETTLE_MS.into());
+            if self.display_deadline.replace(Some(deadline)).is_none() {
+                self.notify_display(false);
+            }
+            // The callback may have destroyed this HWND or armed a newer timer.
+            if !self.closed.get()
+                && self.display_deadline.get() == Some(deadline)
+                && SetTimer(self.hwnd, DISPLAY_TIMER, DISPLAY_SETTLE_MS, None) == 0
+            {
+                // A failed timer must never leave geometry saving suspended.
+                self.finish_display_change();
+            }
+        }
+
+        unsafe fn finish_display_change(&self) {
+            self.display_deadline.set(None);
+            KillTimer(self.hwnd, DISPLAY_TIMER);
+            self.notify_display(true);
+        }
+
         unsafe fn queue(&self) {
             if !self.closed.get()
                 && !self.queued.replace(true)
@@ -420,6 +486,9 @@ mod windows {
         let state = Rc::from_raw(raw);
         if message == WM_NCDESTROY && !state.closed.replace(true) {
             state.enabled.set(false);
+            if state.display_deadline.take().is_some() {
+                KillTimer(hwnd, DISPLAY_TIMER);
+            }
             // Detach while main HWND is still valid. The State remains alive
             // through DefSubclassProc and any nested COM/window callbacks.
             if let Err(error) = state.release_owner() {
@@ -430,7 +499,27 @@ mod windows {
             return DefSubclassProc(hwnd, message, wparam, lparam);
         }
         if state.enabled.get() && !state.closed.get() {
-            if message == WM_STYLECHANGING && wparam as isize == GWL_EXSTYLE as isize && lparam != 0
+            if message == WM_DISPLAYCHANGE
+                || message == WM_DPICHANGED
+                || (message == WM_SETTINGCHANGE && wparam == SPI_SETWORKAREA)
+            {
+                state.display_changed();
+                if state.closed.get() {
+                    return 0;
+                }
+            } else if message == WM_TIMER && wparam == DISPLAY_TIMER {
+                // Resetting a timer does not remove an already queued tick.
+                if state
+                    .display_deadline
+                    .get()
+                    .is_some_and(|until| Instant::now() >= until)
+                {
+                    state.finish_display_change();
+                }
+                return 0;
+            } else if message == WM_STYLECHANGING
+                && wparam as isize == GWL_EXSTYLE as isize
+                && lparam != 0
             {
                 let styles = &mut *(lparam as *mut StyleStruct);
                 styles.new = widget_style(styles.new);
@@ -465,7 +554,17 @@ mod windows {
         DefSubclassProc(hwnd, message, wparam, lparam)
     }
 
-    pub fn install(handle: isize) -> Result<(), String> {
+    #[cfg(test)]
+    fn install(handle: isize) -> Result<(), String> {
+        install_with_display_listener(handle, |_| {})
+    }
+
+    /// Called on the window thread with false before a display transition,
+    /// then true after the last display, work-area or DPI change settles.
+    pub fn install_with_display_listener(
+        handle: isize,
+        notify: impl Fn(bool) + 'static,
+    ) -> Result<(), String> {
         unsafe {
             let hwnd = handle as Hwnd;
             let mut pid = 0;
@@ -508,6 +607,9 @@ mod windows {
                 queued: Cell::new(false),
                 busy: Cell::new(false),
                 size_state: Cell::new(usize::MAX),
+                display_notify: Box::new(notify),
+                display_deadline: Cell::new(None),
+                notifying: Cell::new(false),
                 enabled: Cell::new(true),
                 closed: Cell::new(false),
             });
@@ -704,6 +806,35 @@ mod windows {
         }
 
         #[test]
+        fn display_burst_suspends_once_and_resumes_after_quiet() {
+            unsafe {
+                let main = window(APPWINDOW, ptr::null_mut());
+                let hwnd = main.0;
+                let events = Rc::new(std::cell::RefCell::new(Vec::new()));
+                let observed = events.clone();
+                install_with_display_listener(hwnd as isize, move |stable| {
+                    observed.borrow_mut().push(stable);
+                })
+                .unwrap();
+                SendMessageW(hwnd, WM_SETTINGCHANGE, 0, 0);
+                SendMessageW(hwnd, WM_SIZE, 0, 0);
+                assert!(events.borrow().is_empty());
+                SendMessageW(hwnd, WM_DISPLAYCHANGE, 32, (1080 << 16) | 1920);
+                SendMessageW(hwnd, WM_SETTINGCHANGE, SPI_SETWORKAREA, 0);
+                SendMessageW(hwnd, WM_TIMER, DISPLAY_TIMER, 0);
+                assert_eq!(&*events.borrow(), &[false]);
+                let limit = Instant::now() + Duration::from_secs(5);
+                while events.borrow().len() == 1 && Instant::now() < limit {
+                    std::thread::sleep(Duration::from_millis(20));
+                    pump(hwnd);
+                }
+                assert_eq!(&*events.borrow(), &[false, true]);
+                SendMessageW(hwnd, WM_TIMER, DISPLAY_TIMER, 0);
+                assert_eq!(&*events.borrow(), &[false, true]);
+            }
+        }
+
+        #[test]
         fn native_owner_and_fancyzones_survive_restore_minimize_and_pin() {
             unsafe {
                 // Real user32 windows, no mocked taskbar COM. All windows belong
@@ -800,4 +931,4 @@ mod windows {
 }
 
 #[cfg(windows)]
-pub use self::windows::install;
+pub use self::windows::install_with_display_listener;
