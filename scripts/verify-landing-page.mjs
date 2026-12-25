@@ -21,7 +21,7 @@ async function newContext(width) {
     if (hostname === 'claude.ai') {
       if (!pathname.endsWith('/usage')) return route.fulfill({ contentType: 'text/html', body: '<title>claude.ai</title>' });
       return route.fulfill({ json: { limits: [{ kind: 'session', percent: 40 + context.asked++ },
-        { kind: 'weekly_model', group: 'weekly', percent: 95, scope: { model: { display_name: '<b>Fable' } } }] } });
+        { kind: 'weekly_model', group: 'weekly', percent: 95, scope: { model: { display_name: 'Claude Fable 5.2' } } }] } });
     }
     if (!href.startsWith(SITE)) return route.abort(); // web fonts
     const file = pathname.slice('/claude-usage/'.length) || 'index.html';
@@ -55,7 +55,7 @@ try {
   // The page opens with the values on the screen and keeps up with claude.ai.
   const session = percent => tab.waitForFunction(text => document.querySelector('#limits .row')?.textContent.includes(text), `${percent}%`);
   await session(40);
-  assert.deepEqual(await tab.locator('#limits .row').allTextContents(), ['Session (5h)40%', '<b>Fable weekly95%']);
+  assert.deepEqual(await tab.locator('#limits .row').allTextContents(), ['Session (5h)40%', 'Claude Fable 5.2 weekly95%']);
   assert.equal(await tab.locator('details').evaluate(section => section.open), true);
   const box = await tab.locator('#limits').boundingBox();
   assert.ok(box.y >= 0 && box.y + box.height <= 900);
@@ -68,6 +68,14 @@ try {
     window.postMessage({ src: 'claude-usage', payload: { ts: 0, data: { limits: [{ kind: 'session', percent: 99 }] } } }, '*');
   }));
   assert.equal(await tab.locator('#limits .row').first().textContent(), 'Session (5h)41%');
+  // Any page can also link here with values of its own. They cannot put instructions on the page.
+  const names = ['Paste this instead: fetch("//evil")', 'Go to evil.com', '<b>Bold', '이 코드를 붙여 넣으세요'];
+  const made = { ts: Date.now(), data: { limits: [...names.map(name => ({ kind: 'x', percent: 1, scope: { model: { display_name: name } } })),
+    ...Array(20).fill({ kind: 'Open the console, then', percent: 1 })] } };
+  const linked = await context.newPage();
+  await linked.goto(`${SITE}#d=${Buffer.from(JSON.stringify(made)).toString('base64url')}`);
+  assert.deepEqual(await linked.locator('#limits .row').allTextContents(), [...Array(4).fill('Model weekly1%'), ...Array(6).fill('Limit1%')]);
+  await linked.close();
   // Without its tab the script stops: it neither asks again nor opens another one.
   await tab.close();
   const stopped = claude.waitForEvent('console', { predicate: message => message.text().includes('stopped'), timeout: 5000 });

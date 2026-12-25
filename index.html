@@ -178,12 +178,16 @@
     let last = null; // { ts, data }, with `data` as claude.ai answers
     let revealed = false;
 
+    // Anyone can make a link with values of their own, and these stand above the steps that ask
+    // for a paste. So only text that looks like a name is shown, and not more than ten limits.
+    const nameOr = (other, text) => /^[\w -]{1,24}(\.\d+)?$/.test(text) ? text : other;
+
     function limitLabel({ kind, group, scope }) {
       if (kind === 'session') return 'Session (5h)';
       if (kind === 'weekly_all') return 'Weekly (all models)';
       const name = scope?.model?.display_name || scope?.surface?.display_name;
-      if (name) return `${name} weekly`;
-      return group === 'weekly' ? 'Weekly' : kind || 'Limit';
+      if (name) return `${nameOr('Model', name)} weekly`;
+      return group === 'weekly' ? 'Weekly' : nameOr('Limit', kind || '');
     }
 
     // The older form of the answer, without a `limits` list.
@@ -193,7 +197,7 @@
       const limits = data.limits?.length
         ? data.limits.filter(Boolean).map(limit => [limitLabel(limit), limit.percent, limit.resets_at])
         : Object.entries(OLD_LIMITS).map(([key, label]) => [label, data[key]?.utilization, data[key]?.resets_at]);
-      return limits.filter(([, percent]) => typeof percent === 'number');
+      return limits.filter(([, percent]) => typeof percent === 'number').slice(0, 10);
     }
 
     function duration(ms) {
