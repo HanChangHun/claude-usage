@@ -167,7 +167,7 @@ fn main() {
         );
         let normal = window("Widget QA normal control");
         let new = window("Widget QA tray policy");
-        current::install(new as isize).unwrap();
+        current::install_with_display_listener(new as isize, |_| {}).unwrap();
         for h in [normal, new] {
             ShowWindow(h, 4);
         }
