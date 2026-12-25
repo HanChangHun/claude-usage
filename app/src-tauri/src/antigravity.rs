@@ -4,7 +4,10 @@
 //! headless from other tools; they still forbid using its OAuth tokens outside
 //! the runtime and calling its internal APIs. So this module never reads agy's
 //! credentials or calls Google itself, and it keeps the agy runs infrequent.
-use crate::snapshot::{self, Provider, Status};
+use crate::{
+    cli_tool,
+    snapshot::{self, Provider, Status},
+};
 use serde::{Deserialize, Serialize};
 use std::{
     ffi::OsString,
@@ -15,7 +18,6 @@ use std::{
 };
 use tokio::{
     io::{AsyncRead, AsyncReadExt},
-    process::Command,
     sync::Mutex,
 };
 
@@ -183,17 +185,11 @@ fn find_executable(
         });
     }
     let binary = if cfg!(windows) { "agy.exe" } else { "agy" };
-    let mut roots: Vec<PathBuf> = path_var
-        .map(|path| std::env::split_paths(&path).collect())
-        .unwrap_or_default();
-    roots.extend(extra_roots);
-    for root in roots {
-        let candidate = root.join(binary);
-        if candidate.is_file() {
-            return Ok(candidate);
-        }
-    }
-    Err("Install Antigravity CLI (agy), sign in with your Google account, then retry. A custom executable can be set with ANTIGRAVITY_USAGE_CLI.".into())
+    cli_tool::folders(path_var, extra_roots)
+        .into_iter()
+        .map(|folder| folder.join(binary))
+        .find(|file| file.is_file())
+        .ok_or_else(|| "Install Antigravity CLI (agy), sign in with your Google account, then retry. A custom executable can be set with ANTIGRAVITY_USAGE_CLI.".into())
 }
 
 fn executable() -> Result<PathBuf, String> {
@@ -439,18 +435,14 @@ fn record(reading: &Reading) {
 }
 
 async fn query() -> Result<Usage, AgyError> {
-    let mut command = Command::new(executable()?);
+    let mut command = cli_tool::hidden(executable()?);
     command
         .args(["--print", "/usage", "--output-format", "json"])
         .current_dir(std::env::temp_dir())
         // Prevent passive quota checks from spawning agy's self-updater.
         .env("AGY_CLI_DISABLE_AUTO_UPDATE", "true")
         .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true);
-    #[cfg(windows)]
-    command.creation_flags(0x08000000); // CREATE_NO_WINDOW
+        .stderr(Stdio::piped());
     let mut child = command.spawn().map_err(|_| {
         "Could not start Antigravity CLI (agy). Check the installation and retry.".to_string()
     })?;

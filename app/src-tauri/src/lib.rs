@@ -3,6 +3,7 @@ mod alt_tab;
 mod antigravity;
 mod claude;
 pub mod cli;
+mod cli_tool;
 mod codex;
 mod history;
 mod local_api;

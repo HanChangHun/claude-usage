@@ -1,9 +1,12 @@
-use crate::snapshot::{self, Provider, Status};
+use crate::{
+    cli_tool,
+    snapshot::{self, Provider, Status},
+};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::{collections::BTreeMap, path::PathBuf, process::Stdio, time::Duration};
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines},
-    process::{ChildStdin, ChildStdout, Command},
+    process::{ChildStdin, ChildStdout},
     sync::Mutex,
 };
 
@@ -315,13 +318,8 @@ fn executable() -> Result<PathBuf, String> {
             .then_some(path)
             .ok_or_else(|| "CODEX_USAGE_CLI must point to the native Codex executable.".into());
     }
-    let mut roots: Vec<PathBuf> = std::env::var_os("PATH")
-        .map(|path| std::env::split_paths(&path).collect())
-        .unwrap_or_default();
-    if let Some(appdata) = std::env::var_os("APPDATA") {
-        roots.push(PathBuf::from(appdata).join("npm"));
-    }
-    for root in roots {
+    let npm = std::env::var_os("APPDATA").map(|appdata| PathBuf::from(appdata).join("npm"));
+    for root in cli_tool::folders(std::env::var_os("PATH"), npm) {
         let native = root.join(if cfg!(windows) { "codex.exe" } else { "codex" });
         if native.is_file() {
             return Ok(native);
@@ -475,18 +473,14 @@ async fn read_usage(
 }
 
 async fn query(home: Option<PathBuf>) -> Result<Usage, String> {
-    let mut command = Command::new(executable()?);
+    let mut command = cli_tool::hidden(executable()?);
     if let Some(home) = home {
         command.env("CODEX_HOME", home);
     }
     command
         .arg("app-server")
         .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .kill_on_drop(true);
-    #[cfg(windows)]
-    command.creation_flags(0x08000000); // CREATE_NO_WINDOW
+        .stderr(Stdio::null());
     let mut child = command
         .spawn()
         .map_err(|_| "Could not start Codex CLI. Check the installation and retry.".to_string())?;
