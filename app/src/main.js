@@ -18,8 +18,9 @@ const $ = (id) => document.getElementById(id);
 
 let lastPayload = null;
 let failed = false; // the last read of claude.ai
-let inFlightRefresh = false;
-let refreshTimeoutId = null;
+let spinTimeout = null; // set while the refresh button spins
+
+const run = command => core.invoke(command).catch(error => console.warn(command, error));
 
 // ---------- Claude rows and the badge ----------
 function fmtUpdated(ts) {
@@ -159,9 +160,9 @@ async function checkForUpdates(userInitiated = false) {
 }
 
 function endRefreshSpin() {
-  inFlightRefresh = false;
+  clearTimeout(spinTimeout);
+  spinTimeout = null;
   $('refreshBtn').classList.remove('spinning');
-  if (refreshTimeoutId) { clearTimeout(refreshTimeoutId); refreshTimeoutId = null; }
 }
 
 // ---------- event wiring ----------
@@ -179,24 +180,15 @@ event.listen('usage-update', (e) => {
 
 event.listen('status', (e) => showFailure(e.payload));
 
-$('refreshBtn').addEventListener('click', async () => {
-  if (inFlightRefresh) return;
-  inFlightRefresh = true;
+$('refreshBtn').addEventListener('click', () => {
+  if (spinTimeout) return;
   $('refreshBtn').classList.add('spinning');
-  refreshTimeoutId = setTimeout(() => {
-    inFlightRefresh = false;
-    $('refreshBtn').classList.remove('spinning');
-  }, 8000);
-  try { await core.invoke('manual_refresh'); } catch (e) { console.warn(e); }
+  spinTimeout = setTimeout(endRefreshSpin, 8000);
+  void run('manual_refresh');
 });
 
-$('loginBtn').addEventListener('click', async () => {
-  try { await core.invoke('open_login'); } catch (e) { console.warn(e); }
-});
-
-$('signinBarBtn').addEventListener('click', async () => {
-  try { await core.invoke('open_login'); } catch (e) { console.warn(e); }
-});
+$('loginBtn').addEventListener('click', () => run('open_login'));
+$('signinBarBtn').addEventListener('click', () => run('open_login'));
 
 $('historyBtn').addEventListener('click', async () => {
   try { await core.invoke('open_usage_history'); }
@@ -278,9 +270,7 @@ $('signOutBtn').addEventListener('click', async () => {
 
 $('checkUpdateBtn').addEventListener('click', () => checkForUpdates(true));
 
-$('kofiBtn').addEventListener('click', async () => {
-  try { await core.invoke('open_kofi'); } catch (e) { console.warn(e); }
-});
+$('kofiBtn').addEventListener('click', () => run('open_kofi'));
 
 $('updateDismiss').addEventListener('click', () => {
   $('updateBanner').classList.add('hidden');

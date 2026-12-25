@@ -6,9 +6,10 @@ import { CODEX_KEY, readFlag, writeSetting } from './settings.js';
 // Personal is always shown; an empty home means the default Codex login. Any
 // number of other accounts follow in their listed order, each off while its
 // home is empty. Usage history keeps every account apart under its `id`; the
-// local API exposes each stable ID and keeps Personal as providers.codex. Codex settings are kept in codex-accounts.json in
-// the app's settings folder, so they can also be written by hand or by a
-// script (an entry without an id gets one from its folder):
+// local API exposes each stable ID and keeps Personal as providers.codex.
+// Codex settings are kept in codex-accounts.json in the app's settings folder,
+// so they can also be written by hand or by a script (an entry without an id
+// gets one from its folder):
 //   { "enabled": true,
 //     "personal": { "label": "Codex", "home": "" },
 //     "others": [
@@ -90,6 +91,7 @@ function accountsFrom(source = {}) {
 
 // Throws when the text is not a JSON object. A missing "enabled" leaves the
 // toggle as it is; missing accounts keep the defaults (Personal only).
+// `legacy` marks the account list of v0.6.2.
 export function parseCodexConfig(text) {
   const config = JSON.parse(text.replace(/^﻿/, ''));
   if (!isObject(config)) {
@@ -98,6 +100,7 @@ export function parseCodexConfig(text) {
   const current = 'personal' in config || 'team' in config || 'others' in config;
   return {
     enabled: typeof config.enabled === 'boolean' ? config.enabled : undefined,
+    legacy: !current && 'accounts' in config,
     ...accountsFrom(current ? config : legacyAccounts(config.accounts)),
   };
 }
@@ -191,12 +194,11 @@ export async function initCodex() {
         return false;
       }
       showConfigNote();
-      const { enabled: savedEnabled, ...saved } = config;
+      const { enabled: savedEnabled, legacy, ...saved } = config;
       if (savedEnabled !== undefined && savedEnabled !== enabled) setEnabled(savedEnabled);
       accounts = saved;
-      // Persist the existing legacy migration before backend account binding.
-      const source = JSON.parse(file.text.replace(/^\uFEFF/, ''));
-      if ('accounts' in source && !('personal' in source || 'team' in source || 'others' in source)) await save();
+      // The backend looks accounts up in the file and does not know that list.
+      if (legacy) await save();
     }
     return JSON.stringify({ enabled, accounts }) !== before;
   }
@@ -372,10 +374,6 @@ export async function initCodex() {
     label?.select();
   });
 
-  get('settingsBtn').addEventListener('click', () => {
-    const panel = get('settingsPanel');
-    if (!panel.classList.contains('hidden')) panel.scrollIntoView({ block: 'nearest' });
-  });
   await track(enabled);
   await window.__TAURI__.event.listen('codex-refresh', () => void sync());
   refresh();

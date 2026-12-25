@@ -13,6 +13,7 @@ test('hand-written codex-accounts.json lists Personal and any other accounts', (
   }`);
   assert.deepEqual(config, {
     enabled: true,
+    legacy: false,
     personal: { label: 'Codex Pro', home: '~\\.codex-personal' },
     others: [
       { id: 'team', label: 'Codex 2', home: 'D:\\codex-team' },
@@ -22,9 +23,9 @@ test('hand-written codex-accounts.json lists Personal and any other accounts', (
 });
 
 test('missing fields leave the toggle alone and keep the defaults', () => {
-  const defaults = { personal: { label: 'Codex', home: '' }, others: [] };
-  assert.deepEqual(parseCodexConfig('{}'), { enabled: undefined, ...defaults });
-  assert.deepEqual(parseCodexConfig('{"enabled":"yes","personal":[],"others":"x"}'), { enabled: undefined, ...defaults });
+  const defaults = { enabled: undefined, legacy: false, personal: { label: 'Codex', home: '' }, others: [] };
+  assert.deepEqual(parseCodexConfig('{}'), defaults);
+  assert.deepEqual(parseCodexConfig('{"enabled":"yes","personal":[],"others":"x"}'), defaults);
 });
 
 test('the v0.7 Team slot becomes the first other account and keeps its history', () => {
@@ -63,6 +64,7 @@ test('a v0.6.2 account list keeps every account', () => {
       { "name": "Codex Lab", "home": "D:\\\\codex-lab" }
     ]
   }`);
+  assert.equal(config.legacy, true);
   assert.deepEqual(config.personal, { label: 'Codex Personal', home: '~\\.codex-personal' });
   assert.deepEqual(config.others.map(other => [other.label, other.home]),
     [['Codex Team', '~\\.codex-team'], ['Codex Lab', 'D:\\codex-lab']]);
