@@ -64,6 +64,9 @@ try {
   assert.equal(await page.locator('.empty-title').textContent(), 'Setting up…');
   assert.equal(await page.locator('#loginBtn').isVisible(), false);
   assert.deepEqual([await rows('codexSection'), await rows('antigravitySection')], [[], []]);
+  // The backend waits for the third failed poll before it says anything.
+  await page.clock.runFor(10_000);
+  assert.equal(await page.locator('#loginBtn').isVisible(), true);
   await emit('status', { state: 'logged_out', message: 'Sign in to claude.ai' });
   assert.equal(await page.locator('.empty-title').textContent(), 'Sign in needed');
   await click('loginBtn');

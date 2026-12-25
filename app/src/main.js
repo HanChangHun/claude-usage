@@ -452,6 +452,10 @@ $('updateDismiss').addEventListener('click', () => {
 
 // ---------- init ----------
 setInterval(tickCountdowns, 30_000);
+// The backend reports a missing sign-in only after its third failed poll. On a
+// first start that takes minutes, so the button appears without waiting for it.
+// It is gone once data has rendered.
+setTimeout(() => $('loginBtn')?.classList.remove('hidden'), 10_000);
 initCodex({ fillLimits });
 initAntigravity({ fillLimits });
 initLocalApi();
