@@ -403,6 +403,12 @@ pub struct Answer {
     account: Option<Account>,
 }
 
+/// The page asks for all accounts at once and they are read one after the
+/// other. After the last one nobody holds the lock or waits for it.
+fn all_read() -> bool {
+    QUERY.try_lock().is_ok()
+}
+
 /// `primary` marks the widget's Personal account, wherever its home is. Every
 /// other account passes the `id` from codex-accounts.json.
 #[tauri::command]
@@ -413,7 +419,7 @@ pub async fn read_codex_usage(
     id: Option<String>,
 ) -> Result<Answer, String> {
     let result = read_usage(&app, home, primary, id).await;
-    if primary {
+    if all_read() {
         snapshot::mark_answered(Provider::Codex, crate::now_ms());
     }
     result.map(|usage| Answer {
@@ -542,9 +548,26 @@ async fn query(home: Option<PathBuf>) -> Result<Usage, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::{
+        future::Future,
+        task::{Context, Waker},
+    };
 
     fn usage(json: &str) -> Usage {
         serde_json::from_str(json).expect("sample should parse")
+    }
+
+    #[test]
+    fn codex_has_answered_after_its_last_account() {
+        let personal = QUERY.try_lock().unwrap();
+        assert!(!all_read());
+        let mut other = std::pin::pin!(QUERY.lock());
+        let mut cx = Context::from_waker(Waker::noop());
+        assert!(other.as_mut().poll(&mut cx).is_pending());
+        drop(personal);
+        assert!(!all_read(), "the other account is next");
+        assert!(other.as_mut().poll(&mut cx).map(drop).is_ready());
+        assert!(all_read());
     }
 
     #[test]
