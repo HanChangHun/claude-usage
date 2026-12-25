@@ -25,6 +25,9 @@ const LOGIN_FAIL_THRESHOLD: u32 = 3;
 // signed out. Bounds how often the app can steal focus.
 const LOGIN_POPUP_COOLDOWN_MS: i64 = 6 * 60 * 60 * 1000;
 
+// The email and plan hardly ever change, so one answer serves for an hour.
+const ACCOUNT_MAX_AGE_MS: i64 = 60 * 60 * 1000;
+
 // Mirror the embedded WebView2's UA so the API sees the same client as the
 // sign-in webview; obviously non-browser agents get challenged more often.
 const USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 \
@@ -48,6 +51,8 @@ pub struct Account {
     plan: Option<String>,
     #[serde(skip)]
     org: String,
+    #[serde(skip)]
+    asked_ms: i64,
 }
 
 impl Account {
@@ -65,7 +70,8 @@ impl Account {
 /// What one read has to know about the ones before it.
 #[derive(Default)]
 pub struct Session {
-    /// Goes up with every sign-out. An answer to an older read is dropped.
+    /// Goes up when the login may have changed. An answer to an older read is
+    /// dropped.
     generation: u64,
     /// Background reads in a row that looked like a sign-out.
     failures: u32,
@@ -77,6 +83,9 @@ pub struct Session {
     /// An org the API refused, so a stale cookie can't keep steering polls
     /// back to it.
     rejected: Option<String>,
+    /// The last account answer. It stands in for a failed request, which would
+    /// otherwise look like another login in the usage history.
+    account: Option<Account>,
 }
 
 impl Session {
@@ -87,9 +96,12 @@ impl Session {
         self.last_popup_ms = now_ms();
     }
 
-    /// The user has probably just signed in: give the new session a fresh streak.
+    /// The user has probably just signed in, perhaps as another member of the
+    /// same org: give the new session a fresh streak and ask who it is.
     pub fn window_closed(&mut self) {
+        self.generation += 1;
         self.failures = 0;
+        self.account = None;
     }
 
     /// Forget the org state and pre-arm the failure streak past the threshold
@@ -134,9 +146,10 @@ impl Session {
             .or_else(|| self.org.clone())
     }
 
-    fn accept(&mut self, org: &str) {
+    fn accept(&mut self, org: &str, account: Option<Account>) {
         self.failures = 0;
         self.org = Some(org.to_owned());
+        self.account = account;
         // The org works (again) — e.g. re-added to a team.
         if self.rejected.as_deref() == Some(org) {
             self.rejected = None;
@@ -161,8 +174,8 @@ pub fn session(app: &AppHandle) -> MutexGuard<'_, Session> {
     lock(app.state::<Mutex<Session>>().inner())
 }
 
-/// `None` when the user signed out while the answer was under way: it says
-/// nothing about the next login.
+/// `None` when the login changed while the answer was under way: it says
+/// nothing about the next one.
 pub async fn read(app: &AppHandle) -> Result<Option<Reading>, Failure> {
     let Some(window) = app.get_webview_window("claude") else {
         return Ok(None);
@@ -170,12 +183,17 @@ pub async fn read(app: &AppHandle) -> Result<Option<Reading>, Failure> {
     let generation = session(app).generation;
     // cookies_for_url is synchronous and deadlocks the WebView2 thread on Windows
     // when called from a sync context — wrap in spawn_blocking to be safe.
-    let cookies = tokio::task::spawn_blocking(move || {
-        window.cookies_for_url(Url::parse(BASE).expect("valid address"))
+    let (cookies, visible) = tokio::task::spawn_blocking(move || {
+        let url = Url::parse(BASE).expect("valid address");
+        (window.cookies_for_url(url), window.is_visible())
     })
     .await
-    .map_err(|e| Failure::Other(format!("spawn_blocking join error: {e}")))?
-    .map_err(|e| Failure::Other(format!("cookies_for_url failed: {e}")))?;
+    .map_err(|e| Failure::Other(format!("spawn_blocking join error: {e}")))?;
+    let cookies = cookies.map_err(|e| Failure::Other(format!("cookies_for_url failed: {e}")))?;
+    if visible.unwrap_or(false) {
+        // The login can change at any time while the window is open.
+        session(app).account = None;
+    }
     let session = app.state::<Mutex<Session>>();
     fetch(BASE, &cookies, session.inner(), generation).await
 }
@@ -206,9 +224,15 @@ async fn fetch(
         None => pick_org(&json(send(base, "api/organizations", &header).await?).await?)?,
     };
 
+    let stored = lock(session).account.clone().filter(|a| a.org == org);
+    let account = async {
+        match stored {
+            Some(a) if now_ms() - a.asked_ms < ACCOUNT_MAX_AGE_MS => Some(a),
+            _ => read_account(base, &org, &header).await.or(stored),
+        }
+    };
     let path = format!("api/organizations/{org}/usage");
-    let (response, account) =
-        tokio::join!(send(base, &path, &header), account(base, &org, &header));
+    let (response, account) = tokio::join!(send(base, &path, &header), account);
     let response = response?;
     let missing = response.status() == StatusCode::NOT_FOUND;
     let usage = json(response).await;
@@ -224,7 +248,7 @@ async fn fetch(
         session.reject(&org);
     }
     let usage = usage?;
-    session.accept(&org);
+    session.accept(&org, account.clone());
     Ok(Some(Reading { usage, account }))
 }
 
@@ -335,7 +359,7 @@ struct Organization {
 
 /// Email and plan. The quota is worth showing without them, so it does not
 /// wait long and does not report why there is no answer.
-async fn account(base: &str, org: &str, cookies: &str) -> Option<Account> {
+async fn read_account(base: &str, org: &str, cookies: &str) -> Option<Account> {
     let answer = async { json(send(base, "api/account", cookies).await?).await };
     let answer = tokio::time::timeout(Duration::from_secs(10), answer).await;
     let profile: Profile = serde_json::from_value(answer.ok()?.ok()?).ok()?;
@@ -351,6 +375,7 @@ async fn account(base: &str, org: &str, cookies: &str) -> Option<Account> {
         email: profile.email_address,
         plan,
         org: org.to_owned(),
+        asked_ms: now_ms(),
     })
 }
 
@@ -395,12 +420,16 @@ mod tests {
         (base, asked)
     }
 
-    fn read(base: &str, session: &Mutex<Session>) -> Result<Option<Reading>, Failure> {
+    fn read(
+        base: &str,
+        session: &Mutex<Session>,
+        generation: u64,
+    ) -> Result<Option<Reading>, Failure> {
         let cookies = [
             Cookie::new("sessionKey", "secret"),
             Cookie::new("lastActiveOrg", "0a"),
         ];
-        tauri::async_runtime::block_on(fetch(base, &cookies, session, 0))
+        tauri::async_runtime::block_on(fetch(base, &cookies, session, generation))
     }
 
     #[test]
@@ -440,9 +469,9 @@ mod tests {
             _ => ("403 Forbidden", "{}"),
         });
         let session = Mutex::new(Session::default());
-        assert!(matches!(read(&base, &session), Err(Failure::Auth(_))));
+        assert!(matches!(read(&base, &session, 0), Err(Failure::Auth(_))));
         for _ in 0..2 {
-            let reading = read(&base, &session).unwrap().unwrap();
+            let reading = read(&base, &session, 0).unwrap().unwrap();
             let account = reading.account.unwrap();
             assert_eq!(account.identity().as_deref(), Some("0b:me@example.com"));
             assert_eq!(account.plan().as_deref(), Some("Max"));
@@ -455,13 +484,45 @@ mod tests {
     }
 
     #[test]
+    fn a_failed_account_request_does_not_look_like_another_login() {
+        let session = Mutex::new(Session::default());
+        let identity = |base: &str, generation| {
+            let reading = read(base, &session, generation).unwrap().unwrap();
+            reading.account.and_then(|a| a.identity())
+        };
+        let (good, asked) = serve(|path| match path {
+            "/api/account" => (OK, ACCOUNT),
+            _ => (OK, "{}"),
+        });
+        let me = identity(&good, 0);
+        assert_eq!(me.as_deref(), Some("0a:me@example.com"));
+        assert_eq!(identity(&good, 0), me);
+        let count = |path: &str| asked.lock().unwrap().iter().filter(|p| *p == path).count();
+        assert_eq!(count("/api/organizations/0a/usage"), 2);
+        assert_eq!(count("/api/account"), 1);
+
+        // An hour later it is asked for again, this time without an answer.
+        let (broken, asked) = serve(|path| match path {
+            "/api/account" => ("503 Service Unavailable", "{}"),
+            _ => (OK, "{}"),
+        });
+        lock(&session).account.as_mut().unwrap().asked_ms -= ACCOUNT_MAX_AGE_MS;
+        assert_eq!(identity(&broken, 0), me);
+        assert!(asked.lock().unwrap().iter().any(|p| p == "/api/account"));
+
+        // Somebody else may have signed in.
+        lock(&session).window_closed();
+        assert_eq!(identity(&broken, 1), None);
+    }
+
+    #[test]
     fn an_answer_from_before_the_sign_out_changes_nothing() {
         for answer in [|_: &str| (OK, "{}"), |_: &str| ("403 Forbidden", "{}")] {
             let (base, _) = serve(answer);
             let mut session = Session::default();
             session.signed_out();
             let session = Mutex::new(session);
-            assert!(matches!(read(&base, &session), Ok(None)));
+            assert!(matches!(read(&base, &session, 0), Ok(None)));
             let session = lock(&session);
             assert!(session.org.is_none() && session.rejected.is_none());
             assert_eq!(session.failures, LOGIN_FAIL_THRESHOLD + 1);
@@ -481,7 +542,7 @@ mod tests {
         let later = now + LOGIN_POPUP_COOLDOWN_MS;
         assert_eq!(session.auth_failed(true, later - 1), (true, false));
         assert_eq!(session.auth_failed(true, later), (true, true));
-        session.accept("0a");
+        session.accept("0a", None);
         assert_eq!(session.auth_failed(true, later), (false, false));
         session.signed_out();
         assert_eq!(session.auth_failed(true, now + 1), (true, false));
@@ -503,7 +564,7 @@ mod tests {
         std::thread::spawn(move || silent.incoming().for_each(drop));
         for (base, start) in [(silent_base, "network: "), (not_json, "json parse: ")] {
             let session = Mutex::new(Session::default());
-            let Err(Failure::Other(message)) = read(&base, &session) else {
+            let Err(Failure::Other(message)) = read(&base, &session, 0) else {
                 panic!("expected an error");
             };
             assert!(message.starts_with(start), "{message}");
