@@ -1,4 +1,5 @@
 import { renderAccount } from './account.js';
+import { fillLimits } from './rows.js';
 import { CODEX_KEY, readFlag, writeSetting } from './settings.js';
 
 // The widget tracks one ChatGPT login per Codex home folder (CODEX_HOME).
@@ -118,7 +119,7 @@ export const accountLabel = (label, name) => label.replace(/^Codex\b/, () => nam
 // The usage history provider for one account.
 export const historyProvider = key => (key === 'personal' ? 'codex' : `codex_${key}`);
 
-export async function initCodex({ fillLimits }) {
+export async function initCodex() {
   const get = id => document.getElementById(id);
   const invoke = (command, args) => window.__TAURI__.core.invoke(command, args);
   const toggle = get('codexToggle');

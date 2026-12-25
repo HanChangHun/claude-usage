@@ -1,6 +1,7 @@
+import { fillLimits } from './rows.js';
 import { ANTIGRAVITY_KEY, readFlag, writeSetting } from './settings.js';
 
-export async function initAntigravity({ fillLimits }) {
+export async function initAntigravity() {
   const get = id => document.getElementById(id);
   const toggle = get('antigravityToggle');
   const status = get('antigravityStatus');

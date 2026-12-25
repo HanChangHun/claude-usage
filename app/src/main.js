@@ -5,7 +5,7 @@ import { initAntigravity } from './antigravity.js';
 import { initCodex } from './codex.js';
 import { initLocalApi } from './local-api.js';
 import { renderAccount } from './account.js';
-import { isFable, layoutLimits } from './rows.js';
+import { isFable, redrawLimits, renderLimits, tickCountdowns } from './rows.js';
 import { COMBINE_KEY, PIN_KEY, REFRESH_KEY, SHOW_FABLE_KEY, readFlag, readSetting, writeSetting } from './settings.js';
 
 const { event, core } = window.__TAURI__;
@@ -21,19 +21,7 @@ let failed = false; // the last read of claude.ai
 let inFlightRefresh = false;
 let refreshTimeoutId = null;
 
-// ---------- formatting ----------
-function fmtUntil(ms) {
-  const diff = ms - Date.now();
-  if (!Number.isFinite(diff) || diff <= 0) return 'expired';
-  const totalMin = Math.floor(diff / 60000);
-  const d = Math.floor(totalMin / 1440);
-  const h = Math.floor((totalMin % 1440) / 60);
-  const m = totalMin % 60;
-  if (d > 0) return `${d}d ${h}h`;
-  if (h > 0) return `${h}h ${m}m`;
-  return `${m}m`;
-}
-
+// ---------- Claude rows and the badge ----------
 function fmtUpdated(ts) {
   const diff = Date.now() - ts;
   if (diff < 45_000) return 'Updated just now';
@@ -46,86 +34,6 @@ function fmtUpdated(ts) {
 }
 
 function isStale(ts) { return Date.now() - ts > 10 * 60_000; }
-
-function pctClass(p) {
-  if (p === 0) return 'zero';
-  if (p >= 90) return 'crit';
-  if (p >= 70) return 'warn';
-  return '';
-}
-
-function clockIcon() {
-  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><polyline points="12 6.5 12 12 16 14"/></svg>`;
-}
-
-function esc(s) {
-  return String(s).replace(/[&<>"']/g, c =>
-    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-}
-
-function renderRow(label, limit) {
-  const pct = Math.max(0, Math.min(100, Number(limit.used_percent) || 0));
-  const resetAt = limit.resets_at ? new Date(limit.resets_at).getTime() : null;
-  const cls = pctClass(pct);
-  return `
-    <div class="row">
-      <div class="row-head">
-        <span class="label" title="${esc(label)}">${esc(label)}</span>
-        <span class="pct ${cls}">${Math.round(pct)}%</span>
-        ${resetAt ? `<span class="reset" title="Resets at ${new Date(resetAt).toLocaleString()}">${clockIcon()}<span data-reset="${resetAt}">${fmtUntil(resetAt)}</span></span>` : ''}
-      </div>
-      <div class="bar"><div class="fill ${cls}" style="width:${pct}%"></div></div>
-    </div>`;
-}
-
-// One row for a 5-hour and a weekly limit: both percentages in the head and
-// two thin bars, 5h on top and 7d below, in the same order as the head.
-const PAIR_TAGS = ['5h', '7d'];
-function renderPairRow(label, pair) {
-  const parts = pair.map((limit, i) => {
-    const pct = Math.max(0, Math.min(100, Number(limit.used_percent) || 0));
-    const resetAt = limit.resets_at ? new Date(limit.resets_at).getTime() : null;
-    return { tag: PAIR_TAGS[i], pct, cls: pctClass(pct), resetAt };
-  });
-  const resets = parts.filter(p => p.resetAt);
-  const title = resets.map(p => `${p.tag} resets at ${new Date(p.resetAt).toLocaleString()}`).join('\n');
-  return `
-    <div class="row pair-row">
-      <div class="row-head">
-        <span class="label" title="${esc(label)}">${esc(label)}</span>
-        ${parts.map(p => `<span class="pair-pct"><span class="win">${p.tag}</span><span class="pct ${p.cls}">${Math.round(p.pct)}%</span></span>`).join('')}
-        ${resets.length ? `<span class="reset" title="${esc(title)}">${clockIcon()}${resets.map(p => `<span data-reset="${p.resetAt}">${fmtUntil(p.resetAt)}</span>`).join('<span class="reset-sep">·</span>')}</span>` : ''}
-      </div>
-      <div class="bars">
-        ${parts.map(p => `<div class="bar" title="${p.tag} ${Math.round(p.pct)}%"><div class="fill ${p.cls}" style="width:${p.pct}%"></div></div>`).join('')}
-      </div>
-    </div>`;
-}
-
-function renderLimits(items, name) {
-  return layoutLimits(items, name, readFlag(COMBINE_KEY))
-    .map(item => (item.pair ? renderPairRow(item.label, item.pair) : renderRow(item.label, item)))
-    .join('');
-}
-
-// Codex and Antigravity fill their rows through this, so a change of the
-// combine toggle can redraw them from the same readings.
-function fillLimits(element, items, name) {
-  element.dataset.limits = JSON.stringify({ items, name });
-  element.innerHTML = renderLimits(items, name);
-}
-
-function redrawLimits() {
-  if (lastPayload) renderWidget(lastPayload);
-  document.querySelectorAll('[data-limits]').forEach(element => {
-    // Rows cleared after an error stay cleared.
-    if (element.childElementCount === 0) return;
-    try {
-      const { items, name } = JSON.parse(element.dataset.limits);
-      element.innerHTML = renderLimits(items, name);
-    } catch { /* leave the rows as they are */ }
-  });
-}
 
 function renderWidget({ windows, extra_usage: extraUsage }) {
   const showFable = readFlag(SHOW_FABLE_KEY, true);
@@ -158,14 +66,6 @@ function pulseLive() {
   el.classList.remove('pulse');
   void el.offsetWidth;
   el.classList.add('pulse');
-}
-
-function tickCountdowns() {
-  document.querySelectorAll('[data-reset]').forEach(el => {
-    const t = Number(el.dataset.reset);
-    if (Number.isFinite(t)) el.textContent = fmtUntil(t);
-  });
-  showUpdated();
 }
 
 // For role="status" elements: the same text written again is read out again.
@@ -399,13 +299,13 @@ $('updateDismiss').addEventListener('click', () => {
 }
 
 // ---------- init ----------
-setInterval(tickCountdowns, 30_000);
+setInterval(() => { tickCountdowns(); showUpdated(); }, 30_000);
 // The backend reports a missing sign-in only after its third failed poll. On a
 // first start that takes minutes, so the button appears without waiting for it.
 // It is gone once data has rendered.
 setTimeout(() => $('loginBtn')?.classList.remove('hidden'), 10_000);
-initCodex({ fillLimits });
-initAntigravity({ fillLimits });
+initCodex();
+initAntigravity();
 initLocalApi();
 
 // Display-only toggles: Fable weekly row and combined 5h + weekly rows.
@@ -414,6 +314,7 @@ for (const [id, key, fallback] of [['fableToggle', SHOW_FABLE_KEY, true], ['comb
   toggle.checked = readFlag(key, fallback);
   toggle.addEventListener('change', () => {
     writeSetting(key, toggle.checked);
+    if (lastPayload) renderWidget(lastPayload);
     redrawLimits();
   });
 }
