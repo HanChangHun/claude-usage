@@ -178,11 +178,18 @@ function renderWidget({ data }) {
   }
 }
 
+// `detail` is the tooltip: a narrow window has no room for "Updated …" and
+// never for the reason of a problem.
+function setBadge(state, text, detail = text) {
+  $('updatedBadge').dataset.state = state;
+  $('updatedBadge').title = detail;
+  $('updatedText').textContent = text;
+}
+
 // 'Error' and 'Not signed in' stay until the next good reading.
 function showUpdated() {
   if (!lastPayload || statusState) return;
-  $('updatedText').textContent = fmtUpdated(lastPayload.ts);
-  $('updatedBadge').dataset.state = isStale(lastPayload.ts) ? 'stale' : 'fresh';
+  setBadge(isStale(lastPayload.ts) ? 'stale' : 'fresh', fmtUpdated(lastPayload.ts));
 }
 
 function pulseLive() {
@@ -219,19 +226,13 @@ function applyStatus(status) {
       // (renderWidget replaces #widget's content) — offer this one instead.
       $('signinBar').classList.remove('hidden');
     }
-    $('updatedBadge').dataset.state = '';
-    $('updatedText').textContent = 'Not signed in';
-    // Let the user retry by hand once they've signed in.
-    $('refreshBtn').disabled = false;
+    setBadge('signed-out', 'Not signed in', status.message);
   } else if (status.state === 'error') {
-    $('updatedBadge').dataset.state = 'error';
-    $('updatedText').textContent = 'Error';
+    setBadge('error', 'Error', status.message);
     if (!lastPayload) {
       const m = $('emptyMsg');
       if (m) m.textContent = status.message || 'Something went wrong.';
     }
-    // An error state must not lock the user out of manual retries.
-    $('refreshBtn').disabled = false;
   }
   if (status.state === 'logged_out' || status.state === 'error') {
     // A refresh can resolve to a status-only answer (no usage-update) —

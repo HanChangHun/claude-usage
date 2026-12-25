@@ -13,7 +13,6 @@
 .usage-content:has(.codex-section:not(.hidden)) .empty { padding: 1rem 0.5rem; }
 .topbar, .bottombar { flex-shrink: 0; }
 button:focus-visible, input:focus-visible + .toggle-slider { outline: 2px solid var(--accent-strong); outline-offset: 2px; }
-@media (max-width: 480px) { #updatedText { display: none; } }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }

@@ -54,6 +54,9 @@ try {
   const rows = section => texts(`#${section} .row`);
   const problems = section => texts(`#${section} .codex-status:not(.hidden)`);
   const badge = () => page.locator('#updatedBadge').evaluate(element => [element.dataset.state, element.textContent]);
+  // The badge's words are clipped away in a narrow window.
+  const badgeWords = () => page.locator('#updatedText').evaluate(element => (getComputedStyle(element).clipPath === 'none' && element.offsetWidth ? element.textContent : ''));
+  const wide = () => page.evaluate(() => document.documentElement.scrollWidth > innerWidth || document.querySelector('#winCloseBtn').offsetWidth < 28);
   const invoked = command => page.evaluate(command => window.invoked.filter(call => call[0] === command).map(call => call[1]), command);
   const saved = key => page.evaluate(key => localStorage.getItem(key), key);
   const shot = name => page.screenshot({ path: path.join(output, `${name}.png`) });
@@ -177,17 +180,21 @@ try {
   await click('fableToggle');
   await click('fableToggle');
   assert.deepEqual([await badge(), await rows('widget')], [['error', 'Error'], claudeRows]);
+  assert.deepEqual([await badgeWords(), await page.locator('#updatedBadge').getAttribute('title')], ['Error', 'HTTP 503']);
   await emit('status', { state: 'logged_out', message: 'Sign in to claude.ai' });
   await click('fableToggle');
   await click('fableToggle');
   assert.equal((await badge())[1], 'Not signed in');
   assert.equal(await page.locator('#claudeAccount').textContent(), '');
+  assert.deepEqual([await badgeWords(), await wide()], ['Not signed in', false]);
+  await shot('signed-out');
   await click('signinBarBtn');
   assert.equal((await invoked('open_login')).length, 2);
   await emit('usage-update', claude(claudeLimits));
   assert.equal(await page.locator('#signinBar').isVisible(), false);
   await page.clock.runFor(3 * 60_000);
   assert.deepEqual(await badge(), ['fresh', 'Updated 3m ago']);
+  assert.deepEqual([await badgeWords(), await page.locator('#updatedBadge').getAttribute('title')], ['', 'Updated 3m ago']);
   assert.equal((await rows('widget'))[0], 'Session (5h) 38% 2h 27m');
 
   // Settings, and the choices after a restart.
@@ -218,7 +225,8 @@ try {
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('button', { name: 'Usage history', exact: true }).click();
   assert.equal((await invoked('open_usage_history')).length, 1);
-  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+  await emit('status', { state: 'logged_out', message: 'Sign in to claude.ai' });
+  assert.deepEqual([await badgeWords(), await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)], ['', false]);
   await shot('small-settings');
   await page.setViewportSize({ width: 440, height: 1100 });
   await shot('settings');
