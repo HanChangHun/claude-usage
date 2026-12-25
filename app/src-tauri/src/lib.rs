@@ -37,6 +37,8 @@ struct UsageEvent {
     ts: i64,
     data: serde_json::Value,
     account: Option<claude::Account>,
+    windows: Vec<snapshot::Window>,
+    extra_usage: Option<snapshot::ExtraUsage>,
 }
 
 /// Sent instead of `UsageEvent` when a read failed.
@@ -415,13 +417,14 @@ async fn fetch_usage(app: &AppHandle, from_poll: bool) {
 fn publish(app: &AppHandle, claude::Reading { usage, account }: claude::Reading) {
     let ts = now_ms();
     let windows = snapshot::claude_windows(&usage);
+    let extra_usage = snapshot::claude_extra_usage(&usage);
     let identity = account.as_ref().and_then(|a| a.identity());
     history::record("claude", identity.as_deref(), &windows, ts);
     snapshot::record_ok(
         Provider::Claude,
-        windows,
+        windows.clone(),
         account.as_ref().and_then(|a| a.plan()),
-        snapshot::claude_extra_usage(&usage),
+        extra_usage.clone(),
         ts,
     );
     let _ = app.emit(
@@ -430,6 +433,8 @@ fn publish(app: &AppHandle, claude::Reading { usage, account }: claude::Reading)
             ts,
             data: usage,
             account,
+            windows,
+            extra_usage,
         },
     );
 }

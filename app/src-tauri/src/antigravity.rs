@@ -353,15 +353,32 @@ fn is_due(last: Option<&Reading>, manual: bool, now_ms: i64) -> bool {
     elapsed >= BACKGROUND_INTERVAL_MS
 }
 
+/// What the page gets: agy's answer and the rows made from it.
+#[derive(Serialize)]
+pub struct Answer {
+    windows: Vec<snapshot::Window>,
+    #[serde(flatten)]
+    usage: Usage,
+}
+
+impl From<Usage> for Answer {
+    fn from(usage: Usage) -> Self {
+        Answer {
+            windows: usage.windows(),
+            usage,
+        }
+    }
+}
+
 #[tauri::command]
-pub async fn read_antigravity_usage(manual: bool) -> Result<Usage, String> {
+pub async fn read_antigravity_usage(manual: bool) -> Result<Answer, String> {
     // The refresh that is already running also answers for this one.
     let mut last = QUERY
         .try_lock()
         .map_err(|_| "An Antigravity refresh is already running.".to_string())?;
     let result = read_usage(&mut last, manual).await;
     snapshot::mark_answered(Provider::Antigravity, crate::now_ms());
-    result.map_err(|e| e.to_string())
+    result.map(Answer::from).map_err(|e| e.to_string())
 }
 
 async fn read_usage(last: &mut Option<Reading>, manual: bool) -> Result<Usage, AgyError> {
@@ -548,7 +565,10 @@ mod tests {
 
     #[test]
     fn gemini_rows_like_the_widget() {
-        let rows = parse_usage(SAMPLE_JSON).unwrap().windows();
+        let usage = parse_usage(SAMPLE_JSON).unwrap();
+        let rows = usage.windows();
+        let answer = serde_json::to_value(Answer::from(usage)).unwrap();
+        assert_eq!(answer["windows"], serde_json::to_value(&rows).unwrap());
         assert_eq!(rows.len(), 2);
         assert_eq!(rows[0].id, "session");
         assert_eq!(rows[0].label, "Gemini session (5h)");

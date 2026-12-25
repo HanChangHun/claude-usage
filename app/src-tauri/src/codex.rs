@@ -397,6 +397,23 @@ fn resolve_home(home: Option<String>) -> Result<Option<PathBuf>, String> {
     Ok(Some(path))
 }
 
+/// What the page gets: Codex's answer and the rows made from it.
+#[derive(Serialize)]
+pub struct Answer {
+    windows: Vec<snapshot::Window>,
+    #[serde(flatten)]
+    usage: Usage,
+}
+
+impl From<Usage> for Answer {
+    fn from(usage: Usage) -> Self {
+        Answer {
+            windows: usage.windows(),
+            usage,
+        }
+    }
+}
+
 /// `primary` marks the widget's Personal account, wherever its home is. Every
 /// other account passes the `id` from codex-accounts.json.
 #[tauri::command]
@@ -405,12 +422,12 @@ pub async fn read_codex_usage(
     home: Option<String>,
     primary: bool,
     id: Option<String>,
-) -> Result<Usage, String> {
+) -> Result<Answer, String> {
     let result = read_usage(&app, home, primary, id).await;
     if primary {
         snapshot::mark_answered(Provider::Codex, crate::now_ms());
     }
-    result
+    result.map(Answer::from)
 }
 
 async fn read_usage(
@@ -550,6 +567,8 @@ mod tests {
         assert_eq!(rows.len(), 2);
         assert_eq!(rows[0].id, "session");
         assert_eq!(rows[0].label, "Codex session (5h)");
+        let answer = serde_json::to_value(Answer::from(u)).unwrap();
+        assert_eq!(answer["windows"], serde_json::to_value(&rows).unwrap());
         assert_eq!(rows[0].resets_at.as_deref(), Some("2026-11-27T05:00:00Z"));
         assert_eq!(rows[1].id, "weekly");
         assert_eq!(rows[1].used_percent, 40.0);
