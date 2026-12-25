@@ -183,8 +183,10 @@ pub fn forget_login(app: AppHandle, window: WebviewWindow) {
         for cookie in leftovers(&old, cookies(&window).unwrap_or_default()) {
             let _ = window.delete_cookie(cookie);
         }
-        // A refresh in the meantime may have used the old login once more.
+        // A refresh in the meantime may have used the old login once more, for
+        // example because the window was closed: ask again without it.
         session(&app).signed_out();
+        crate::trigger_fetch(app);
     });
 }
 
