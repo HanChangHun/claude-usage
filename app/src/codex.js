@@ -1,4 +1,5 @@
 import { renderAccount } from './account.js';
+import { CODEX_KEY, readFlag, writeSetting } from './settings.js';
 
 // The widget tracks one ChatGPT login per Codex home folder (CODEX_HOME).
 // Personal is always shown; an empty home means the default Codex login. Any
@@ -126,7 +127,7 @@ export async function initCodex({ fillLimits }) {
   const folders = get('codexFolders');
   const othersList = get('codexOthers');
   const configNote = get('codexConfigNote');
-  let enabled = localStorage.getItem('codex-usage-enabled') === 'true';
+  let enabled = readFlag(CODEX_KEY);
   let accounts = accountsFrom();
   let views = [];
   let generation = 0;
@@ -139,7 +140,7 @@ export async function initCodex({ fillLimits }) {
   function setEnabled(on) {
     enabled = on;
     toggle.checked = on;
-    localStorage.setItem('codex-usage-enabled', String(on));
+    writeSetting(CODEX_KEY, on);
     void track(on);
   }
 

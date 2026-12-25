@@ -1,7 +1,6 @@
 // Opt-in local API for CLIs and agents (Settings → Local API). The backend
-// only listens on 127.0.0.1 while this toggle is on; the choice is kept in
-// localStorage like the other provider toggles.
-const STORAGE_KEY = 'local-api-enabled';
+// only listens on 127.0.0.1 while this toggle is on.
+import { LOCAL_API_KEY, readFlag, writeSetting } from './settings.js';
 
 export async function initLocalApi() {
   const toggle = document.getElementById('localApiToggle');
@@ -20,7 +19,7 @@ export async function initLocalApi() {
     try {
       const port = await window.__TAURI__.core.invoke('set_local_api', { enabled });
       toggle.checked = enabled;
-      localStorage.setItem(STORAGE_KEY, String(enabled));
+      writeSetting(LOCAL_API_KEY, enabled);
       show(enabled && port ? `Serving read-only usage at http://127.0.0.1:${port}/v1/usage` : idleText);
     } catch (error) {
       // The saved choice stays, so the next start tries again.
@@ -35,6 +34,6 @@ export async function initLocalApi() {
   toggle.addEventListener('change', () => {
     if (!busy) void apply(toggle.checked);
   });
-  toggle.checked = localStorage.getItem(STORAGE_KEY) === 'true';
+  toggle.checked = readFlag(LOCAL_API_KEY);
   if (toggle.checked) await apply(true);
 }

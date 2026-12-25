@@ -1,21 +1,5 @@
-// Display preferences for quota rows, shared by Claude, Codex and Antigravity.
-// Both are widget-only: the Local API, the CLI and usage history keep every row.
-
-export const COMBINE_KEY = 'combine-windows';
-export const SHOW_FABLE_KEY = 'show-fable-weekly';
-
-export function readFlag(key, fallback) {
-  try {
-    const value = localStorage.getItem(key);
-    return value === null ? fallback : value === 'true';
-  } catch {
-    return fallback;
-  }
-}
-
-export function writeFlag(key, value) {
-  try { localStorage.setItem(key, String(value)); } catch { /* keep the in-memory choice */ }
-}
+// Display of the quota rows of Claude, Codex and Antigravity. It changes the
+// widget only: the Local API, the CLI and usage history keep every row.
 
 // Takes the rows that the backend makes for the widget, the Local API and the
 // usage history alike. When `combine` is on and both the 5-hour and the weekly

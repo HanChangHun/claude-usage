@@ -5,7 +5,8 @@ import { initAntigravity } from './antigravity.js';
 import { initCodex } from './codex.js';
 import { initLocalApi } from './local-api.js';
 import { renderAccount } from './account.js';
-import { COMBINE_KEY, SHOW_FABLE_KEY, isFable, layoutLimits, readFlag, writeFlag } from './rows.js';
+import { isFable, layoutLimits } from './rows.js';
+import { COMBINE_KEY, PIN_KEY, REFRESH_KEY, SHOW_FABLE_KEY, readFlag, readSetting, writeSetting } from './settings.js';
 
 const { event, core } = window.__TAURI__;
 // Plugin imports (loaded dynamically; available because withGlobalTauri exposes them)
@@ -102,7 +103,7 @@ function renderPairRow(label, pair) {
 }
 
 function renderLimits(items, name) {
-  return layoutLimits(items, name, readFlag(COMBINE_KEY, false))
+  return layoutLimits(items, name, readFlag(COMBINE_KEY))
     .map(item => (item.pair ? renderPairRow(item.label, item.pair) : renderRow(item.label, item)))
     .join('');
 }
@@ -308,16 +309,11 @@ $('historyBtn').addEventListener('click', async () => {
 
 // ---------- refresh interval ----------
 // The backend loop refreshes Claude, Codex and Antigravity on this interval.
-const REFRESH_KEY = 'refresh-interval-secs';
 const REFRESH_CHOICES = [60, 120, 300];
 
 function savedRefreshInterval() {
-  try {
-    const seconds = Number(localStorage.getItem(REFRESH_KEY));
-    return REFRESH_CHOICES.includes(seconds) ? seconds : REFRESH_CHOICES[0];
-  } catch {
-    return REFRESH_CHOICES[0];
-  }
+  const seconds = Number(readSetting(REFRESH_KEY));
+  return REFRESH_CHOICES.includes(seconds) ? seconds : REFRESH_CHOICES[0];
 }
 
 function showRefreshInterval() {
@@ -334,7 +330,7 @@ async function applyRefreshInterval(seconds) {
 
 $('refreshInterval').addEventListener('change', () => {
   const seconds = Number($('refreshInterval').value);
-  try { localStorage.setItem(REFRESH_KEY, String(seconds)); } catch { /* keep it for this run */ }
+  writeSetting(REFRESH_KEY, seconds);
   void applyRefreshInterval(seconds);
 });
 
@@ -417,7 +413,7 @@ for (const [id, key, fallback] of [['fableToggle', SHOW_FABLE_KEY, true], ['comb
   const toggle = $(id);
   toggle.checked = readFlag(key, fallback);
   toggle.addEventListener('change', () => {
-    writeFlag(key, toggle.checked);
+    writeSetting(key, toggle.checked);
     redrawLimits();
   });
 }
@@ -452,11 +448,10 @@ setInterval(() => checkForUpdates(false), 24 * 60 * 60 * 1000);
   document.getElementById('winMinBtn')?.addEventListener('click', () => appWindow.minimize());
   document.getElementById('winCloseBtn')?.addEventListener('click', () => appWindow.close());
 
-  // Always-on-top pin — remembered across launches in localStorage, like the
-  // Codex toggle. The UI and the saved value only change once the window
-  // call succeeded, so the button never claims a state the window isn't in.
-  // The accessible name stays fixed; aria-pressed carries the state.
-  const PIN_KEY = 'always-on-top';
+  // Always-on-top pin, remembered across launches. The UI and the saved value
+  // only change once the window call succeeded, so the button never claims a
+  // state the window isn't in. The accessible name stays fixed; aria-pressed
+  // carries the state.
   const pinBtn = document.getElementById('winPinBtn');
   let pinBusy = false; // drop clicks that land while the window call is in flight
   async function applyPin(on) {
@@ -473,10 +468,8 @@ setInterval(() => checkForUpdates(false), 24 * 60 * 60 * 1000);
     pinBtn.classList.toggle('on', on);
     pinBtn.setAttribute('aria-pressed', String(on));
     pinBtn.title = on ? 'Unpin from top' : 'Keep on top';
-    try { localStorage.setItem(PIN_KEY, String(on)); } catch (e) { /* ignore */ }
+    writeSetting(PIN_KEY, on);
   }
   pinBtn?.addEventListener('click', () => applyPin(!pinBtn.classList.contains('on')));
-  let pinned = false;
-  try { pinned = localStorage.getItem(PIN_KEY) === 'true'; } catch (e) { /* ignore */ }
-  if (pinned && pinBtn) applyPin(true);
+  if (readFlag(PIN_KEY)) applyPin(true);
 }

@@ -1,5 +1,6 @@
 import { seriesFor, nearestPoint, binSize, tickStep, boundaries, binRises } from './history-data.js';
 import { accountLabel, parseCodexConfig, codexAccounts, historyProvider } from './codex.js';
+import { ANTIGRAVITY_KEY, CODEX_KEY, readFlag } from './settings.js';
 
 const $ = id => document.getElementById(id);
 const NS = 'http://www.w3.org/2000/svg';
@@ -15,7 +16,7 @@ const isMidnight = ts => new Date(ts).getHours() === 0 && new Date(ts).getMinute
 // datetime-local fields hold local time without a zone.
 const toField = ts => new Date(ts - new Date(ts).getTimezoneOffset() * MINUTE).toISOString().slice(0, 16);
 const fromField = value => (value ? new Date(value).getTime() : NaN);
-let provider = localStorage.getItem('codex-usage-enabled') === 'true' ? 'codex' : 'claude';
+let provider = readFlag(CODEX_KEY) ? 'codex' : 'claude';
 // Button and limit names; the Codex ones follow codex-accounts.json.
 const names = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity' };
 const isCodex = () => provider.startsWith('codex');
@@ -335,8 +336,7 @@ async function loadAccounts() {
 
 await loadAccounts();
 // Antigravity appears while its widget toggle is on.
-document.querySelector('button[data-provider="antigravity"]').hidden =
-  localStorage.getItem('antigravity-usage-enabled') !== 'true';
+document.querySelector('button[data-provider="antigravity"]').hidden = !readFlag(ANTIGRAVITY_KEY);
 setPressed('provider', provider);
 void refresh();
 // A custom period that is over cannot change any more, so it is not read again.

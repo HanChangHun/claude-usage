@@ -1,4 +1,4 @@
-const STORAGE_KEY = 'antigravity-usage-enabled';
+import { ANTIGRAVITY_KEY, readFlag, writeSetting } from './settings.js';
 
 export async function initAntigravity({ fillLimits }) {
   const get = id => document.getElementById(id);
@@ -6,7 +6,7 @@ export async function initAntigravity({ fillLimits }) {
   const status = get('antigravityStatus');
   const rows = get('antigravityRows');
   const section = get('antigravitySection');
-  let enabled = localStorage.getItem(STORAGE_KEY) === 'true';
+  let enabled = readFlag(ANTIGRAVITY_KEY);
   let generation = 0;
   let inFlight = false;
   // Tell the local API whether Antigravity is tracked ("disabled" vs. "pending").
@@ -47,7 +47,7 @@ export async function initAntigravity({ fillLimits }) {
   toggle.addEventListener('change', () => {
     enabled = toggle.checked;
     generation += 1;
-    localStorage.setItem(STORAGE_KEY, String(enabled));
+    writeSetting(ANTIGRAVITY_KEY, enabled);
     void track(enabled);
     section.classList.toggle('hidden', !enabled);
     rows.replaceChildren();
