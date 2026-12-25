@@ -69,6 +69,9 @@ struct OrgState(Mutex<OrgIds>);
 fn http_client() -> &'static reqwest::Client {
     static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
     CLIENT.get_or_init(|| {
+        // reqwest leaves the choice of the crypto library to the app and panics
+        // when there is none. An error only means that the updater was first.
+        let _ = rustls::crypto::ring::default_provider().install_default();
         reqwest::Client::builder()
             .user_agent(USER_AGENT)
             .connect_timeout(Duration::from_secs(10))
@@ -769,5 +772,18 @@ fn cleanup_stale_updater_temp_dirs() {
         {
             let _ = std::fs::remove_dir_all(entry.path());
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn certificates_are_checked_by_windows() {
+        // A list compiled into the program would keep trusting an authority
+        // that Windows has dropped.
+        assert!(!include_str!("../Cargo.lock").contains("\"webpki-roots\""));
+        http_client();
     }
 }
