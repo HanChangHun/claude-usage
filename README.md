@@ -17,7 +17,7 @@
 
 If this saves you a few quota checks, a GitHub star helps other Claude users find it.
 
-[Features](#-features) • [Install](#-install-windows) • [Sign in](#sign-in-with-email) • [How it works](#-how-it-works) • [Privacy](#-privacy--security) • [Build](#-building-from-source)
+[Features](#-features) • [Install](#install-windows) • [Sign in](#sign-in-with-email) • [How it works](#-how-it-works) • [Privacy](#-privacy--security) • [Build](#-building-from-source)
 
 </div>
 
@@ -35,7 +35,7 @@ If this saves you a few quota checks, a GitHub star helps other Claude users fin
 - **🎯 System Tray** — Left-click for window, right-click for menu. Closing or minimizing the window hides it to the tray instead of quitting. Launching a second copy just brings the existing window to the front.
 - The widget stays out of **Alt+Tab and the taskbar**. Restore it from the system tray or by launching the app again. FancyZones can arrange the widget, and its size and position are restored on the next launch. The sign-in window still appears normally.
 - **📌 Keep on Top** — Pin the widget above other windows with the pin button in the titlebar. Remembered between launches.
-- **📦 Tiny Footprint** — ~5 MB installer, ~50 MB runtime memory.
+- **📦 Small Installer** — About 3.5 MB.
 
 ### ⚙️ Settings Panel
 
@@ -44,17 +44,18 @@ Gear icon, top right:
 - **Account details** — View the signed-in Claude and enabled Codex account email and reported subscription plan in Settings.
 - **Show Fable weekly** turns the Claude Fable weekly row on or off. On by default.
 - **🧪 Combine 5h and weekly rows (experimental)** merges each provider's 5h and weekly limits into one row with two stacked bars, 5h on top. Off by default.
-- **🚀 Start with Windows** — Toggle autostart; the app sits silently in the tray after login.
+- **🚀 Start with Windows** — Starts the widget when you log in to Windows.
 - **⏱️ Refresh every** — 1 minute (default), 2 minutes or 5 minutes for Claude, Codex and Antigravity. Longer intervals are not offered, because usage history compares readings at most 8 minutes apart.
 - **🔓 Sign out of claude.ai** — Clears the embedded webview session and re-prompts for login.
 - **🔄 Check for updates** — Manual trigger; otherwise checked automatically on startup and once a day.
 - **☕ Support on Ko-fi** — If the widget saves you time, [a coffee](https://ko-fi.com/edgetpu) keeps it maintained.
 
-### 🛡️ Secure Auto-Update
+### Updates
 
-- **🔐 Ed25519 Signature Verification** — Every update is verified against an embedded public key before installing. Private key never leaves the maintainer's machine.
-- **📥 GitHub Releases Only** — Updater talks to one endpoint and nothing else.
-- **🎯 Silent Install** — Installs per-user, no admin prompt. After the first install, future versions land on the next launch — no more re-installs.
+The app checks GitHub Releases at startup and once a day. When a new version is
+available, a bar at the top offers **Install & restart**. Nothing is downloaded or
+installed until you click it. The app verifies the signature of the download before
+it installs the update, and no admin prompt appears.
 
 ### Usage history
 
@@ -67,8 +68,8 @@ shows the increase in percentage points over intervals that adapt to the selecte
 period. Hover over the chart, or focus it and use the arrow keys, for exact local
 timestamps.
 
-The existing minute-by-minute refresh supplies one successful reading in each
-five-minute interval. There are no extra provider requests. Recording continues
+The regular refresh supplies one successful reading in each five-minute
+interval. There are no extra provider requests. Recording continues
 in the tray and survives restarts, with about 90 days of local daily files in
 `%LOCALAPPDATA%\io.github.hanchanghun.claude-usage\usage-history-v1\`.
 No emails, credentials, prompts, or conversation history are saved there.
@@ -79,19 +80,18 @@ the app cannot attribute consumption to a person or convert tokens into quota.
 Missing readings, resets, account changes, and app restarts break the chart line.
 The app does not backfill time when it or the PC was off. “Observed rise” sums only
 comparable increases and is not a complete consumption total. Historical account
-segments have no identity labels. History starts after installing this version.
+segments have no identity labels. History starts with the first reading after the
+installation.
 
 ---
 
-## ⬇️ Install (Windows)
+## Install (Windows)
 
 > **Upgrading from v0.4.5 or older (MSI)?** The old MSI is a separate per-machine install: uninstall *Claude Usage* from **Apps & features** once, then run the new setup. Your sign-in, settings and window position are kept.
 
 1. Download the latest **setup .exe** from [Releases](https://github.com/HanChangHun/claude-usage/releases/latest).
 2. Double-click → **More info → Run anyway** (Windows SmartScreen will warn about an unknown publisher; the binary isn't code-signed).
-3. Open Claude Usage from the system tray.
-
-> After this single install, every future release self-applies via the in-app updater.
+3. The widget opens. If you close it, click its icon in the system tray.
 
 ### Sign in with email
 
@@ -113,12 +113,12 @@ Claude.ai has an internal endpoint that powers its own sidebar quota widget:
 GET https://claude.ai/api/organizations/<org_id>/usage
 ```
 
-Only a logged-in browser tab on `claude.ai` can call it (same-origin + session cookie). The desktop app embeds a **hidden WebView2 window** pointed at claude.ai — this is also where you sign in once. A Rust loop in the app:
+It answers only with the cookies of a signed-in claude.ai session. The desktop app embeds a **hidden WebView2 window** pointed at claude.ai — this is also where you sign in once. A Rust loop in the app:
 
 1. Reads cookies from the embedded webview on each refresh (every minute by default) (`Webview::cookies_for_url`).
 2. Resolves the org ID: the `lastActiveOrg` cookie → last known-good value → `GET /api/organizations` (same-origin discovery, used when the cookie is missing or stale).
 3. Calls the `/usage` endpoint with `reqwest`, attaching all session cookies.
-4. Emits a Tauri event with the JSON response.
+4. Emits a Tauri event with the limits.
 5. The main window subscribes and re-renders the widget.
 
 If the session really expires (three consecutive auth failures — transient blips and challenge pages don't count), the app surfaces the embedded webview so you can sign in again, at most once every 6 hours; the widget itself always shows a sign-in button meanwhile.
@@ -129,12 +129,13 @@ If the session really expires (three consecutive auth failures — transient bli
 
 ## 🔒 Privacy & Security
 
-- 🏠 **Local Only** — Your claude.ai session cookie stays inside the embedded webview (same trust boundary as a normal browser tab on claude.ai).
-- 🎯 **Same-Origin Only** — The app only calls two claude.ai API endpoints, the same ones claude.ai uses for itself: `/api/organizations` (org discovery when the cookie is absent) and `/api/organizations/<org>/usage`.
-- 🔐 **Signed Updates** — The auto-updater talks to GitHub Releases and verifies signatures before applying any binary.
-- 🚫 **No Telemetry** — No analytics, no third-party services, no tracking.
-- 🔌 **Opt-in Local API** — Off by default. When enabled it listens on 127.0.0.1 only, is read-only, and never exposes account emails.
-- 📖 **Open Source** — Code is fully public; audit anything you'd like.
+- The claude.ai session belongs to the app's own sign-in window, and WebView2 keeps it on your PC. On each refresh the app reads the cookies of that window and sends them only to claude.ai.
+- The app requests `/api/organizations/<org>/usage` on each refresh, `/api/account` (email and plan) about once an hour, and `/api/organizations` when it does not know the organization yet. The hidden sign-in window loads the normal claude.ai page.
+- Other requests go to GitHub Releases for updates and to Google Fonts for the widget's fonts. There are no analytics.
+- The Codex and Antigravity rows run the installed `codex` and `agy` programs, which contact OpenAI and Google themselves. The widget does not read their login data. It only checks whether the Codex login file exists and has changed.
+- Account email and plan are shown in Settings, kept in memory and not written to disk.
+- The usage history is stored only on your PC and contains no emails.
+- The Local API is off by default, listens on 127.0.0.1 only and never returns emails.
 
 ---
 
@@ -156,7 +157,7 @@ Requires Rust 1.95+, Node 20+, Visual Studio Build Tools 2022 with the **Desktop
 # One-time setup
 cp app/.env.example app/.env   # then edit app/.env with your key path + password
 
-# Each release (after bumping the version — see CLAUDE.md for the 4 files)
+# Each release (after bumping the version — see CLAUDE.md for the 5 files)
 cd app
 .\release.ps1 -Notes "What changed in this release"
 ```
@@ -228,7 +229,8 @@ next launch: an account named "personal" becomes Personal, and the rest follow.
 The backend invokes the official `codex app-server` `account/rateLimits/read`
 method with a 25-second timeout, then terminates the helper. It does not start a
 model turn or read conversation history. Credentials remain managed by Codex;
-only quota windows and bucket labels reach the widget. No reset credits are used.
+the widget receives the quota windows and the account's email and plan. No reset
+credits are used.
 Windows native CLI and standard npm installations are discovered automatically;
 for a custom install, set `CODEX_USAGE_CLI` to the native `codex.exe` path before
 launching the widget. Missing windows are shown as unavailable, not 0%.
@@ -245,8 +247,8 @@ Install the Antigravity CLI (`agy`) and sign in with your Google account once.
 The widget runs the official, unmodified CLI in headless mode,
 `agy --print /usage --output-format json`, with `AGY_CLI_DISABLE_AUTO_UPDATE=true`
 and a 30-second timeout. That command answers locally with zero model turns and
-zero tokens. The widget never reads `agy` credentials and never calls Google
-itself. `agy.exe` is discovered from `PATH` and standard local install folders;
+zero tokens. The widget never reads `agy` credentials and never asks Google
+for the limits itself. `agy.exe` is discovered from `PATH` and standard local install folders;
 for a custom path, set `ANTIGRAVITY_USAGE_CLI` before launching the widget.
 
 `agy` runs rarely. Background refreshes reuse the last reading for 5 minutes,
@@ -289,7 +291,14 @@ apply their own maximum age. The recommendation endpoint still uses Personal.
 Ordinary GETs reuse widget observations and read only local binding metadata;
 they do not fetch additional provider usage. Invalid/missing config fails closed.
 
-The installed `claude-usage-app.exe` doubles as a CLI client of that API:
+The installed `claude-usage-app.exe` doubles as a CLI client of that API. The
+installer does not add it to `PATH`, so call it by its full path. In PowerShell:
+
+```powershell
+& "$env:LOCALAPPDATA\Claude Usage\claude-usage-app.exe" usage | Out-String
+```
+
+The commands, with the path left out:
 
 ```bash
 claude-usage-app usage                 # readable summary
@@ -306,12 +315,13 @@ keeps its place, and the answer reports `"confident": false`. With
 `--claude-model opus`, Claude per-model weekly limits for other models are ignored;
 the session and all-models weekly limits always count. Plain output is the
 provider name on stdout with the reason on stderr; exit code `0` = a provider was
-chosen, `3` = every preferred provider is at its limit (`retry_at` says when the
-first one resets), `2` = the widget is not running or the API is off.
+chosen, `1` = wrong arguments or another error, `2` = the widget is not running or
+the API is off, `3` = every preferred provider is at its limit (`retry_at` says when
+the first one resets).
 
 The CLI lives in the GUI executable, so run it where output is captured (scripts,
-agents, Git Bash). In an interactive PowerShell window, pipe it
-(`claude-usage-app usage | Out-String`) so PowerShell waits for the output.
+agents, Git Bash). An interactive PowerShell window waits for the output only when
+it goes into a pipe, such as `| Out-String` above.
 
 Safety: the server binds to 127.0.0.1 only, accepts only `GET`, rejects requests
 whose `Host` is not the loopback address (DNS rebinding) and any browser request
