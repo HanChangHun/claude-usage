@@ -21,7 +21,7 @@
 
 ## 安装 (Windows)
 
-1. 从 [Releases](https://github.com/HanChangHun/claude-usage/releases/latest) 下载最新的 **setup .exe**，大小约 3.5 MB。
+1. 从 [Releases](https://github.com/HanChangHun/claude-usage/releases/latest) 下载最新的 **setup .exe**，大小约 3.3 MB。
 2. 双击运行。文件没有代码签名，因此 Windows SmartScreen 会提示发布者未知：请点击**更多信息**，再点击**仍要运行**。
 3. 小工具会自动打开。如果关闭了窗口，点击系统托盘图标即可再次打开。
 

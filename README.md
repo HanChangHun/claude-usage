@@ -21,7 +21,7 @@ If this saves you a few quota checks, a GitHub star helps other Claude users fin
 
 ## Install (Windows)
 
-1. Download the latest **setup .exe** from [Releases](https://github.com/HanChangHun/claude-usage/releases/latest). It is about 3.5 MB.
+1. Download the latest **setup .exe** from [Releases](https://github.com/HanChangHun/claude-usage/releases/latest). It is about 3.3 MB.
 2. Double-click it. It is not code-signed, so Windows SmartScreen warns about an unknown publisher: choose **More info**, then **Run anyway**.
 3. The widget opens. If you close it, click its icon in the system tray.
 

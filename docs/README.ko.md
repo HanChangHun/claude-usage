@@ -21,7 +21,7 @@ claude.ai 한도를 얼마나 썼고 언제 초기화되는지 보여 주는 작
 
 ## 설치 (Windows)
 
-1. [Releases](https://github.com/HanChangHun/claude-usage/releases/latest)에서 최신 **setup .exe**를 내려받습니다. 크기는 약 3.5 MB입니다.
+1. [Releases](https://github.com/HanChangHun/claude-usage/releases/latest)에서 최신 **setup .exe**를 내려받습니다. 크기는 약 3.3 MB입니다.
 2. 파일을 더블클릭합니다. 코드 서명이 없는 파일이라 Windows SmartScreen이 알 수 없는 게시자라고 경고합니다. **추가 정보**를 누른 다음 **실행**을 누르세요.
 3. 위젯이 열립니다. 창을 닫았다면 시스템 트레이의 아이콘을 누르세요.
 
