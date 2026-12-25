@@ -225,7 +225,7 @@ function bindProvider(button) {
 function selectProvider(next) {
   provider = next;
   data = null;
-  current = -1;
+  points = bins = [];
   // Clear the old provider while loading so it cannot be mistaken for the new one.
   $('historyChart').replaceChildren();
   $('historyLatest').textContent = $('historyRise').textContent = '—';

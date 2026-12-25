@@ -67,6 +67,11 @@ async function checkAutomaticRefresh() {
   assert.equal(await reads(), 5);
   await page.locator('#historyTo').fill('2026-12-25T11:00');
   assert.equal(await reads(), 0);
+  // While another history loads, the arrow keys find nothing to show.
+  await page.evaluate(() => { window.replies.read_usage_history = () => new Promise(() => {}); });
+  await page.getByRole('button', { name: 'Claude', exact: true }).click();
+  await chart.press('ArrowLeft');
+  assert.equal(await detail(), '');
   assert.deepEqual(page.errors, []);
 }
 
