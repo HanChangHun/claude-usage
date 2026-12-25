@@ -76,7 +76,9 @@ impl Bounds {
         areas.iter().any(|area| {
             let r = area.rect;
             let px = |v: f64| (v * area.scale).round() as u32;
-            let (min_w, min_h) = (px(profile.min.0), px(profile.min.1));
+            // The configured minimum limits the outer frame. A frameless window
+            // hides its resize border inside it, so the client area is smaller.
+            let (min_w, min_h) = (px(profile.min.0 - 16.0), px(profile.min.1 - 10.0));
             // Permit borders outside a snapped work area, including monitors
             // at negative coordinates. The drag region must remain reachable.
             let dx = i64::from(self.x) - i64::from(r.x);
@@ -392,5 +394,32 @@ mod tests {
             ..small
         }
         .usable(&screens, WIDGET));
+    }
+
+    #[test]
+    fn accepts_the_smallest_window_windows_allows() {
+        // Outer 280 x 160 minus the hidden resize border at each scale.
+        let min = Profile {
+            default: (760.0, 640.0),
+            min: (280.0, 160.0),
+        };
+        for (scale, frame_w, frame_h) in [
+            (1.0, 16, 9),
+            (1.25, 18, 10),
+            (1.5, 22, 13),
+            (1.75, 24, 14),
+            (2.0, 26, 15),
+        ] {
+            let smallest = Bounds {
+                x: 100,
+                y: 100,
+                width: (280.0 * scale) as u32 - frame_w,
+                height: (160.0 * scale) as u32 - frame_h,
+            };
+            assert!(
+                smallest.usable(&[area(0, 0, 3840, 2088, scale)], min),
+                "scale {scale}"
+            );
+        }
     }
 }
