@@ -19,7 +19,8 @@ An absent window has no row,
 never 0%. A failure clears old rows and shows login instructions; retry uses the shared top/tray refresh.
 
 Use existing color tokens and 1rem horizontal padding. Section labels use the
-existing 0.88rem row typography, helper text 0.74rem, status text 0.78rem.
+existing 0.88rem row typography, helper text and provider status lines 0.74rem,
+the Settings message 0.78rem.
 The Codex row follows the same row spacing with no separate divider, refresh button or success timestamp. Do not introduce a new theme.
 The app remains 440x420, supports 300x180 and scrolls when content exceeds space.
 Usage and settings share one scroll container beneath the fixed header. Opening
