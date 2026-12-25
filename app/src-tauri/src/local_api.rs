@@ -86,7 +86,9 @@ fn running_port() -> Option<u16> {
     RUNNING.lock().ok()?.as_ref().map(|r| r.port)
 }
 
-fn stop() {
+/// Also called when the widget quits: by the next start another program can
+/// have the port that the discovery file names.
+pub fn stop() {
     let running = RUNNING.lock().ok().and_then(|mut r| r.take());
     if let Some(running) = running {
         running.task.abort();

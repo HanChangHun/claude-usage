@@ -164,7 +164,14 @@ enum GetError {
     Failed(String),
 }
 
-fn http_get(port: u16, path: &str, timeout: Duration) -> Result<(u16, String), GetError> {
+struct Answer {
+    port: u16,
+    status: u16,
+    body: String,
+    json: Value,
+}
+
+fn http_get(port: u16, path: &str, timeout: Duration) -> Result<Answer, GetError> {
     let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
     let mut stream = TcpStream::connect_timeout(&addr, Duration::from_secs(2))
         .map_err(|_| GetError::Unreachable)?;
@@ -176,21 +183,38 @@ fn http_get(port: u16, path: &str, timeout: Duration) -> Result<(u16, String), G
     );
     stream
         .write_all(request.as_bytes())
-        .map_err(|e| GetError::Failed(format!("request failed: {e}")))?;
+        .map_err(|e| GetError::Failed(format!("127.0.0.1:{port}: request failed: {e}")))?;
     let mut raw = Vec::new();
     stream
         .read_to_end(&mut raw)
-        .map_err(|e| GetError::Failed(format!("no response: {e}")))?;
-    let text = String::from_utf8_lossy(&raw);
-    let (head, body) = text
-        .split_once("\r\n\r\n")
-        .ok_or_else(|| GetError::Failed("malformed response".into()))?;
-    let status = head
-        .split(' ')
-        .nth(1)
-        .and_then(|s| s.parse::<u16>().ok())
-        .ok_or_else(|| GetError::Failed("malformed response".into()))?;
-    Ok((status, body.to_string()))
+        .map_err(|e| GetError::Failed(format!("127.0.0.1:{port}: no response: {e}")))?;
+    parse_answer(port, &String::from_utf8_lossy(&raw)).ok_or(GetError::Unreachable)
+}
+
+/// Every answer of the widget is a JSON object. Anything else comes from
+/// another program that has the port by now.
+fn parse_answer(port: u16, text: &str) -> Option<Answer> {
+    let (head, body) = text.split_once("\r\n\r\n")?;
+    Some(Answer {
+        port,
+        status: head.split(' ').nth(1)?.parse().ok()?,
+        body: body.to_string(),
+        json: serde_json::from_str(body).ok().filter(Value::is_object)?,
+    })
+}
+
+/// The first answer of the widget. A failed port does not end the search,
+/// because the discovery file can name one from an earlier run.
+fn ask(ports: &[u16], path: &str, timeout: Duration) -> Result<Answer, GetError> {
+    let mut result = Err(GetError::Unreachable);
+    for port in ports {
+        match http_get(*port, path, timeout) {
+            Err(GetError::Unreachable) => {}
+            Err(failed) => result = Err(failed),
+            Ok(answer) => return Ok(answer),
+        }
+    }
+    result
 }
 
 fn fmt_duration(secs: i64) -> String {
@@ -322,29 +346,25 @@ fn run(args: &[String]) -> i32 {
     }
     let refresh = args.query.iter().any(|(k, _)| k == "refresh");
     let timeout = Duration::from_secs(if refresh { 60 } else { 10 });
-    let path = path_for(&args);
-    let mut reached = None;
-    for port in candidate_ports(args.port) {
-        match http_get(port, &path, timeout) {
-            Ok(response) => {
-                reached = Some((port, response));
-                break;
-            }
-            Err(GetError::Unreachable) => continue,
-            Err(GetError::Failed(e)) => {
-                eprintln!("error: 127.0.0.1:{port}: {e}");
-                return EXIT_ERROR;
-            }
+    let Answer {
+        port,
+        status,
+        body,
+        json,
+    } = match ask(&candidate_ports(args.port), &path_for(&args), timeout) {
+        Ok(answer) => answer,
+        Err(GetError::Failed(e)) => {
+            eprintln!("error: {e}");
+            return EXIT_ERROR;
         }
-    }
-    let Some((port, (status, body))) = reached else {
-        eprintln!(
-            "error: the Claude Usage local API is not reachable. Start the widget and turn on \
-             Settings > Local API (CLI & agents)."
-        );
-        return EXIT_UNREACHABLE;
+        Err(GetError::Unreachable) => {
+            eprintln!(
+                "error: the Claude Usage local API is not reachable. Start the widget and turn on \
+                 Settings > Local API (CLI & agents)."
+            );
+            return EXIT_UNREACHABLE;
+        }
     };
-    let json: Value = serde_json::from_str(&body).unwrap_or(Value::Null);
     if status != 200 {
         eprintln!(
             "error: HTTP {status}: {}",
@@ -438,6 +458,47 @@ mod tests {
     fn explicit_port_wins() {
         assert_eq!(candidate_ports(Some(1234)), vec![1234]);
         assert!(candidate_ports(None).contains(&DEFAULT_PORT));
+    }
+
+    /// Answers one request on a free port with `response`.
+    fn serve(response: &'static str) -> u16 {
+        let server = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let port = server.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            let (mut stream, _) = server.accept().unwrap();
+            let _ = stream.read(&mut [0; 1024]);
+            let _ = stream.write_all(response.as_bytes());
+        });
+        port
+    }
+
+    #[test]
+    fn another_program_on_an_old_port_is_not_the_widget() {
+        let other = || serve("HTTP/1.1 404 Not Found\r\n\r\n<html></html>");
+        let widget = serve("HTTP/1.1 200 OK\r\n\r\n{\"ok\": true}");
+        let timeout = Duration::from_secs(5);
+        let answer = ask(&[other(), widget], "/v1/health", timeout).ok().unwrap();
+        assert_eq!((answer.port, answer.status), (widget, 200));
+        assert!(matches!(
+            ask(&[other()], "/v1/health", timeout),
+            Err(GetError::Unreachable)
+        ));
+    }
+
+    #[test]
+    fn a_silent_port_is_reported_only_when_nobody_answers() {
+        let silent = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let silent_port = silent.local_addr().unwrap().port();
+        let widget = serve("HTTP/1.1 200 OK\r\n\r\n{\"ok\": true}");
+        let timeout = Duration::from_millis(300);
+        let answer = ask(&[silent_port, widget], "/v1/health", timeout)
+            .ok()
+            .unwrap();
+        assert_eq!(answer.port, widget);
+        assert!(matches!(
+            ask(&[silent_port], "/v1/health", timeout),
+            Err(GetError::Failed(_))
+        ));
     }
 
     #[test]

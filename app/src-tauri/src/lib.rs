@@ -298,8 +298,13 @@ pub fn run() {
             is_autostart_enabled,
             open_kofi
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while running tauri application")
+        .run(|_, event| {
+            if let tauri::RunEvent::Exit = event {
+                local_api::stop();
+            }
+        });
 }
 
 #[tauri::command]
