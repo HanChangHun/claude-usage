@@ -213,7 +213,7 @@ fn needs_sign_in(output: &str) -> bool {
     let lower = output.to_ascii_lowercase();
     [
         "sign in",
-        "log in",
+        "please log in",
         "not signed in",
         "not logged in",
         "authentication required",
@@ -650,6 +650,7 @@ mod tests {
             "401 Unauthorized: please sign in",
             "Authentication required. Please visit the URL",
             "You are not logged in",
+            "Please log in to continue",
             "HTTP 403: Forbidden",
             "oauth2: \"invalid_grant\" \"Token has been expired or revoked.\"",
         ] {
@@ -660,6 +661,7 @@ mod tests {
             "connection reset by peer",
             "request 8c401f failed",
             "timeout after 4030 ms",
+            "agy crashed, see the log in C:\\Temp",
             "usage: agy [login|logout], see the help on credentials and OAuth",
         ] {
             assert!(
