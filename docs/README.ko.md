@@ -218,7 +218,7 @@ Personal로, 나머지는 순서대로 다른 계정으로 들어갑니다.
 표준 npm 설치 경로와 PATH에서 실행 파일을 찾습니다. 별도 설치 경로를 쓰시면
 `CODEX_USAGE_CLI` 환경 변수에 네이티브 `codex.exe` 경로를 지정해 주세요.
 
-계정 이메일과 요금제는 설정 버튼을 눌렀을 때만 표시됩니다. Claude는 이 위젯에 로그인한 claude.ai 계정을, Codex는 Codex CLI에 로그인한 ChatGPT 계정을 사용합니다. 계정 정보는 사용량과 함께 새로 고침되며 디스크에 저장하지 않습니다.
+계정 이메일과 요금제는 설정 버튼을 눌렀을 때만 표시됩니다. Claude는 이 위젯에 로그인한 claude.ai 계정을, Codex는 Codex CLI에 로그인한 ChatGPT 계정을 사용합니다. Claude 계정 정보는 약 한 시간마다, Codex 계정 정보는 사용량과 함께 새로 고침되며 디스크에 저장하지 않습니다.
 
 ## Antigravity 한도 추가 기능
 
