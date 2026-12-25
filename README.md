@@ -23,7 +23,7 @@ If this saves you a few quota checks, a GitHub star helps other Claude users fin
 
 ---
 
-![Claude Usage desktop widget](assets/screenshot-desktop.png)
+<img src="assets/screenshot-desktop.png" width="440" alt="The widget with sample values: used percentage, bar and time until reset for three Claude limits, two Codex limits and two Gemini limits">
 
 ## ✨ Features
 

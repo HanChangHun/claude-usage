@@ -23,7 +23,7 @@
 
 ---
 
-![Claude Usage 桌面小工具](../assets/screenshot-desktop.png)
+<img src="../assets/screenshot-desktop.png" width="440" alt="填入示例数值的小工具：三个 Claude 限额、两个 Codex 限额和两个 Gemini 限额的已用百分比、进度条和距重置的时间">
 
 ## ✨ 功能
 

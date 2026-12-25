@@ -23,7 +23,7 @@
 
 ---
 
-![Claude Usage 데스크톱 위젯](../assets/screenshot-desktop.png)
+<img src="../assets/screenshot-desktop.png" width="440" alt="예시 값을 넣은 위젯. Claude 한도 세 개, Codex 한도 두 개, Gemini 한도 두 개의 사용률과 막대, 초기화까지 남은 시간을 보여 준다">
 
 ## ✨ 기능
 
