@@ -13,6 +13,10 @@ app/installers/
 # Local signing config (contains updater private key password — see app/.env.example)
 app/.env
 
+# State of other AI tools
+.omc/
+.omo/
+
 # OS / editor noise
 .DS_Store
 Thumbs.db
