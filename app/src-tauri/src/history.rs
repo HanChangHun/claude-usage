@@ -172,13 +172,9 @@ impl History {
 static STORE: OnceLock<Mutex<History>> = OnceLock::new();
 
 /// The history provider of a Codex account other than Personal, from its id in
-/// codex-accounts.json (1 to 16 lowercase letters or digits).
+/// codex-accounts.json.
 pub fn codex_account_provider(id: &str) -> Option<String> {
-    let valid = (1..=16).contains(&id.len())
-        && id
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit());
-    valid.then(|| format!("codex_{id}"))
+    crate::codex::valid_id(id).then(|| format!("codex_{id}"))
 }
 
 fn known_provider(provider: &str) -> bool {

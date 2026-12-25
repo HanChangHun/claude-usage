@@ -60,7 +60,7 @@ pub async fn write_codex_config(app: tauri::AppHandle, text: String) -> Result<(
 
 // Normalize stable IDs exactly like the widget. No label/order based account
 // mapping; `personal` is reserved even when an extra config entry uses that ID.
-fn valid_id(id: &str) -> bool {
+pub fn valid_id(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= 16
         && id
