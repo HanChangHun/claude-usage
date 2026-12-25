@@ -1,0 +1,222 @@
+// Drives the widget with a mocked backend and checks what it shows.
+// example usage: node scripts/verify-widget-ui.mjs   (app-page.mjs names the browser to use)
+// Screenshots go to WIDGET_UI_OUTPUT, or to the temp folder.
+import path from 'node:path';
+import os from 'node:os';
+import assert from 'node:assert/strict';
+import { browser, newPage } from './app-page.mjs';
+const output = process.env.WIDGET_UI_OUTPUT || path.join(os.tmpdir(), 'claude-usage-widget-ui');
+const NOW = Date.parse('2026-12-25T00:00:00Z');
+// Half a minute more, so a countdown shows the same minute during the check.
+const later = hours => new Date(NOW + hours * 3_600_000 + 30_000).toISOString();
+
+// Codex and agy questions stay open until the check answers them with
+// `answer` or `fail`, so it can choose the order.
+function setup() {
+  const open = {};
+  const ask = key => new Promise((resolve, reject) => (open[key] ??= []).push({ resolve, reject }));
+  window.answer = (key, value) => open[key].shift().resolve(value);
+  window.fail = (key, error) => open[key].shift().reject(error);
+  window.config = '{"enabled":false,"others":[{"id":"team","label":"Codex <b>Team","home":"~\\\\.codex-team"}]}';
+  Object.assign(window.replies, {
+    read_codex_config: () => ({ path: 'C:\\codex-accounts.json', text: window.config }),
+    write_codex_config: ({ text }) => { window.config = text; },
+    read_codex_usage: ({ id }) => ask(id ?? 'personal'),
+    read_antigravity_usage: () => ask('agy'),
+    set_local_api: ({ enabled }) => (enabled ? 47615 : null),
+  });
+}
+
+const claude = (limits, extra_usage) => ({ ts: NOW, account: { email: 'a@example.com', plan: 'claude_max' }, data: { limits, extra_usage } });
+const claudeLimits = [
+  { kind: 'session', percent: 38, resets_at: later(2.5) },
+  { kind: 'weekly_all', percent: 72, resets_at: later(75) },
+  { kind: 'weekly_scoped', percent: 95.6, resets_at: null, scope: { model: { display_name: 'Fable' } } },
+  { kind: 'weekly_scoped', percent: 0, resets_at: null, scope: { surface: { display_name: '<i>x' } } },
+];
+const codex = used => ({ account: { email: `${used}@example.com`, planType: 'plus' }, rateLimits: { limitId: 'codex',
+  primary: { usedPercent: used, windowDurationMins: 300, resetsAt: Date.parse(later(3)) / 1000 },
+  secondary: { usedPercent: used + 30, windowDurationMins: 10080, resetsAt: Date.parse(later(90)) / 1000 } } });
+const agy = left => ({ groups: [{ name: 'Gemini Models', buckets: [
+  { window: '5h', remainingFraction: left, resetTime: later(4) },
+  { window: 'weekly', remainingFraction: left / 2, resetTime: '1970-01-01T00:00:00Z' }] }] });
+
+try {
+  const page = await newPage({ width: 440, height: 420 }, setup);
+  await page.clock.install({ time: NOW });
+  const settle = () => page.clock.runFor(50);
+  const emit = async (name, payload) => { await page.evaluate(([name, payload]) => window.emit(name, payload), [name, payload]); await settle(); };
+  const answer = async (key, value) => { await page.evaluate(([key, value]) => window.answer(key, value), [key, value]); await settle(); };
+  const fail = async (key, error) => { await page.evaluate(([key, error]) => window.fail(key, error), [key, error]); await settle(); };
+  // Clicks a control that may sit in the closed Settings panel.
+  const click = async id => { await page.locator(`#${id}`).evaluate(element => element.click()); await settle(); };
+  const texts = selector => page.locator(selector).evaluateAll(all => all.map(element => element.innerText.replace(/\s+/g, ' ').trim()));
+  const rows = section => texts(`#${section} .row`);
+  const problems = section => texts(`#${section} .codex-status:not(.hidden)`);
+  const badge = () => page.locator('#updatedBadge').evaluate(element => [element.dataset.state, element.textContent]);
+  const invoked = command => page.evaluate(command => window.invoked.filter(call => call[0] === command).map(call => call[1]), command);
+  const saved = key => page.evaluate(key => localStorage.getItem(key), key);
+  const shot = name => page.screenshot({ path: path.join(output, `${name}.png`) });
+
+  // First start, without a session.
+  await page.goto('index.html');
+  await settle();
+  assert.equal(await page.locator('.empty-title').textContent(), 'Setting up…');
+  assert.equal(await page.locator('#loginBtn').isVisible(), false);
+  assert.deepEqual([await rows('codexSection'), await rows('antigravitySection')], [[], []]);
+  await emit('status', { state: 'logged_out', message: 'Sign in to claude.ai' });
+  assert.equal(await page.locator('.empty-title').textContent(), 'Sign in needed');
+  await click('loginBtn');
+  assert.equal((await invoked('open_login')).length, 1);
+
+  // Claude rows with their labels, levels and countdowns.
+  await emit('usage-update', claude(claudeLimits, { is_enabled: true, used_credits: 1250, monthly_limit: 5000 }));
+  const claudeRows = ['Session (5h) 38% 2h 30m', 'Weekly (all models) 72% 3d 3h', 'Fable weekly 96%', '<i>x weekly 0%'];
+  assert.deepEqual(await rows('widget'), claudeRows);
+  assert.deepEqual(await page.locator('#widget .pct').evaluateAll(all => all.map(element => element.classList[1])), [undefined, 'warn', 'crit', 'zero']);
+  assert.deepEqual(await page.locator('#widget .fill').evaluateAll(all => all.map(element => element.style.width)), ['38%', '72%', '95.6%', '0%']);
+  assert.deepEqual(await texts('#widget .tier'), ['Extra usage $12.50 of $50.00']);
+  assert.deepEqual(await badge(), ['fresh', 'Updated just now']);
+  assert.equal(await page.locator('#claudeAccount').textContent(), 'Claude · Maxa@example.com');
+  await shot('claude');
+
+  // An older answer without the `limits` list, and one without any quota.
+  await emit('usage-update', { ts: NOW, data: { five_hour: { utilization: 5, resets_at: null }, seven_day: { utilization: 6, resets_at: null }, seven_day_opus: { utilization: 7, resets_at: null } } });
+  assert.deepEqual(await rows('widget'), ['Session (5h) 5%', 'Weekly 6%', 'Opus weekly 7%']);
+  await emit('usage-update', { ts: NOW, data: {} });
+  assert.equal(await page.locator('.empty-title').textContent(), 'No limits reported');
+
+  // Codex: two accounts answer in any order, each under its own name.
+  await emit('usage-update', claude(claudeLimits));
+  await click('codexToggle');
+  assert.deepEqual(await problems('codexSection'), ['Connecting to Codex…', 'Connecting to Codex <b>Team…']);
+  await answer('team', codex(40));
+  await answer('personal', codex(17));
+  const codexRows = ['Codex session (5h) 17% 3h 0m', 'Codex weekly 47% 3d 18h', 'Codex <b>Team session (5h) 40% 3h 0m', 'Codex <b>Team weekly 70% 3d 18h'];
+  assert.deepEqual(await rows('codexSection'), codexRows);
+  assert.deepEqual(await texts('#codexAccount .account-info'), ['Codex · Plus17@example.com', 'Codex <b>Team · Plus40@example.com']);
+  assert.deepEqual((await invoked('read_codex_usage')).map(({ home, primary, id }) => [home, primary, id]),
+    [[null, true, null], ['~\\.codex-team', false, 'team']]);
+
+  // Antigravity: the epoch stands for a window that has not started.
+  await click('antigravityToggle');
+  await answer('agy', agy(0.9));
+  const agyRows = ['Gemini session (5h) 10% 4h 0m', 'Gemini weekly 55%'];
+  assert.deepEqual(await rows('antigravitySection'), agyRows);
+
+  // The display switches redraw all rows from the same readings.
+  await click('combineToggle');
+  await click('fableToggle');
+  assert.deepEqual(await rows('widget'), ['Claude 5H 38% 7D 72% 2h 30m · 3d 3h', '<i>x weekly 0%']);
+  assert.deepEqual(await rows('codexSection'), ['Codex 5H 17% 7D 47% 3h 0m · 3d 18h', 'Codex <b>Team 5H 40% 7D 70% 3h 0m · 3d 18h']);
+  assert.deepEqual(await rows('antigravitySection'), ['Gemini 5H 10% 7D 55% 4h 0m']);
+  await shot('combined');
+  await click('combineToggle');
+  await click('fableToggle');
+  assert.deepEqual([await rows('widget'), await rows('codexSection'), await rows('antigravitySection')], [claudeRows, codexRows, agyRows]);
+
+  // An open question is not asked twice. An error clears the rows of its
+  // account only, and a display switch does not bring them back.
+  await emit('codex-refresh');
+  await emit('codex-refresh');
+  await emit('antigravity-refresh', true);
+  await emit('antigravity-refresh', false);
+  assert.equal((await invoked('read_codex_usage')).length, 4);
+  assert.deepEqual(await invoked('read_antigravity_usage'), [{ manual: true }, { manual: true }]);
+  await fail('team', 'Sign in to <x>');
+  await answer('personal', codex(18));
+  await fail('agy', 'agy not found');
+  await click('combineToggle');
+  await click('combineToggle');
+  assert.equal((await rows('codexSection')).length, 2);
+  assert.deepEqual(await problems('codexSection'), ['Codex <b>Team: Sign in to <x>']);
+  assert.deepEqual([await rows('antigravitySection'), await problems('antigravitySection')], [[], ['agy not found']]);
+  assert.equal(await page.locator('#codexAccount .account-info').count(), 1);
+  await shot('errors');
+  await emit('codex-refresh');
+  await emit('antigravity-refresh', false);
+  await fail('team', { code: 1 });
+  await answer('personal', { account: null, rateLimits: null });
+  await answer('agy', { groups: [] });
+  assert.match((await problems('codexSection')).join('|'), /^Codex: No Codex limits reported\..*\|Codex <b>Team: Could not refresh Codex\. Please retry\.$/);
+  assert.match((await problems('antigravitySection')).join('|'), /^No Antigravity limits reported\./);
+
+  // An answer to a question from before a switch-off is not shown.
+  await emit('codex-refresh');
+  await emit('antigravity-refresh', false);
+  await click('codexToggle');
+  await click('antigravityToggle');
+  await answer('personal', codex(1));
+  await answer('team', codex(2));
+  await answer('agy', agy(0.1));
+  assert.deepEqual([await rows('codexSection'), await rows('antigravitySection')], [[], []]);
+  await click('codexToggle');
+  await click('antigravityToggle');
+  await answer('personal', codex(17));
+  await answer('team', codex(40));
+  await answer('agy', agy(0.9));
+  assert.deepEqual([await rows('codexSection'), await rows('antigravitySection')], [codexRows, agyRows]);
+
+  // codex-accounts.json edited by hand, then broken.
+  await page.evaluate(() => { window.config = '{"others":[{"id":"lab","label":"Lab","home":"D:\\\\lab"}]}'; });
+  await emit('codex-refresh');
+  await answer('personal', codex(5));
+  await answer('lab', codex(6));
+  assert.deepEqual((await rows('codexSection')).map(row => row.split(' ')[0]), ['Codex', 'Codex', 'Lab', 'Lab']);
+  await page.evaluate(() => { window.config = '{'; });
+  await emit('codex-refresh');
+  assert.match(await page.locator('#codexConfigNote').textContent(), /is not valid JSON/);
+  assert.equal((await rows('codexSection')).length, 4);
+
+  // A failed read keeps the rows, a new one ends it.
+  await emit('status', { state: 'error', message: 'HTTP 503' });
+  assert.deepEqual([await badge(), await rows('widget')], [['error', 'Error'], claudeRows]);
+  await emit('status', { state: 'logged_out', message: 'Sign in to claude.ai' });
+  assert.equal((await badge())[1], 'Not signed in');
+  assert.equal(await page.locator('#claudeAccount').textContent(), '');
+  await click('signinBarBtn');
+  assert.equal((await invoked('open_login')).length, 2);
+  await emit('usage-update', claude(claudeLimits));
+  assert.equal(await page.locator('#signinBar').isVisible(), false);
+  await page.clock.runFor(3 * 60_000);
+  assert.deepEqual(await badge(), ['fresh', 'Updated 3m ago']);
+  assert.equal((await rows('widget'))[0], 'Session (5h) 38% 2h 27m');
+
+  // Settings, and the choices after a restart.
+  await click('localApiToggle');
+  assert.match(await page.locator('#localApiHelp').textContent(), /http:\/\/127\.0\.0\.1:47615\/v1\/usage/);
+  await page.locator('#refreshInterval').evaluate(select => { select.value = '300'; select.dispatchEvent(new Event('change')); });
+  await click('winPinBtn');
+  await click('fableToggle');
+  await click('combineToggle');
+  await page.reload();
+  await settle();
+  assert.deepEqual(await invoked('set_refresh_interval'), [{ seconds: 300 }]);
+  assert.deepEqual(await invoked('set_local_api'), [{ enabled: true }]);
+  assert.equal(await page.locator('#hint').textContent(), 'Auto-refresh every 5 minutes');
+  assert.equal(await page.locator('#winPinBtn').getAttribute('aria-pressed'), 'true');
+  for (const [id, on] of [['fableToggle', false], ['combineToggle', true], ['antigravityToggle', true]]) assert.equal(await page.locator(`#${id}`).isChecked(), on);
+  assert.equal(await saved('codex-usage-enabled'), 'false'); // the file decides, and it says "enabled": false
+
+  // Sizes: the usual rows fit the default window, and the smallest window
+  // shows Settings without scrolling sideways.
+  await click('codexToggle');
+  await click('combineToggle');
+  await click('antigravityToggle');
+  await emit('usage-update', claude(claudeLimits.slice(0, 3)));
+  await answer('personal', { account: null, rateLimits: { primary: codex(17).rateLimits.secondary } });
+  assert.equal(await page.evaluate(() => { const area = document.querySelector('.usage-content'); return area.scrollHeight <= area.clientHeight; }), true);
+  await page.setViewportSize({ width: 300, height: 180 });
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('button', { name: 'Usage history', exact: true }).click();
+  assert.equal((await invoked('open_usage_history')).length, 1);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+  await shot('small-settings');
+  await page.setViewportSize({ width: 440, height: 1100 });
+  await shot('settings');
+
+  assert.deepEqual(page.errors, []);
+  console.log(`PASS: first start, Claude, Codex and Antigravity rows, display switches, errors, outdated answers, accounts file, restart, 440x420, 300x180 Settings. Screenshots: ${output}`);
+} finally {
+  await browser.close();
+}

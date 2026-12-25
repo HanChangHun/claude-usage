@@ -33,7 +33,7 @@ npm run tauri dev      # run locally
 npm run tauri build    # release installer -> src-tauri/target/release/bundle/nsis/
 ```
 
-Unit tests: `npm test` in `app/` for the page code (`scripts/*.test.mjs`) and `cargo test --lib` in `app/src-tauri/`. `scripts/verify-history-ui.mjs` drives the history window in headless Chromium with a mocked backend. It needs an existing Playwright installation (`PLAYWRIGHT_MODULE`) and Chromium (`CHROMIUM_PATH`) and installs nothing.
+Unit tests: `npm test` in `app/` for the page code (`scripts/*.test.mjs`) and `cargo test --lib` in `app/src-tauri/`. `scripts/verify-widget-ui.mjs` and `scripts/verify-history-ui.mjs` drive the two windows in headless Chromium with a mocked backend. They need an existing Playwright installation (`PLAYWRIGHT_MODULE`) and Chromium (`CHROMIUM_PATH`) and install nothing.
 
 Requires Rust 1.95+, Node 20+, and Visual Studio Build Tools 2022 with the **Desktop development with C++** workload. There is no frontend build — edit `app/src/*` directly.
 
