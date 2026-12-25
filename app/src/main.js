@@ -16,7 +16,7 @@ const processApi = window.__TAURI__.process;
 const $ = (id) => document.getElementById(id);
 
 let lastPayload = null;
-let statusState = null; // last failed read: 'logged_out' | 'error', null after a good one
+let failed = false; // the last read of claude.ai
 let inFlightRefresh = false;
 let refreshTimeoutId = null;
 
@@ -188,7 +188,7 @@ function setBadge(state, text, detail = text) {
 
 // 'Error' and 'Not signed in' stay until the next good reading.
 function showUpdated() {
-  if (!lastPayload || statusState) return;
+  if (!lastPayload || failed) return;
   setBadge(isStale(lastPayload.ts) ? 'stale' : 'fresh', fmtUpdated(lastPayload.ts));
 }
 
@@ -207,38 +207,24 @@ function tickCountdowns() {
   showUpdated();
 }
 
-function applyStatus(status) {
-  if (!status) return;
-  statusState = status.state;
-  if (status.state === 'logged_out' || status.state === 'error') {
-    $('claudeAccount').replaceChildren();
-  }
-  if (status.state === 'logged_out') {
-    if (!lastPayload) {
-      $('emptyState')?.classList.remove('hidden');
-      const t = $('emptyState')?.querySelector('.empty-title');
-      const m = $('emptyMsg');
-      if (t) t.textContent = 'Sign in needed';
-      if (m) m.textContent = status.message || 'Sign in to claude.ai to start tracking usage.';
+// The backend reports failures only; a good reading arrives as 'usage-update'.
+function showFailure({ state, message }) {
+  const signedOut = state === 'logged_out';
+  failed = true;
+  $('claudeAccount').replaceChildren();
+  if (signedOut) setBadge('signed-out', 'Not signed in', message);
+  else setBadge('error', 'Error', message);
+  if (!lastPayload) {
+    $('emptyMsg').textContent = message;
+    if (signedOut) {
+      $('emptyState').querySelector('.empty-title').textContent = 'Sign in needed';
       $('loginBtn').classList.remove('hidden');
-    } else {
-      // The empty-state sign-in button is gone once data has rendered
-      // (renderWidget replaces #widget's content) — offer this one instead.
-      $('signinBar').classList.remove('hidden');
     }
-    setBadge('signed-out', 'Not signed in', status.message);
-  } else if (status.state === 'error') {
-    setBadge('error', 'Error', status.message);
-    if (!lastPayload) {
-      const m = $('emptyMsg');
-      if (m) m.textContent = status.message || 'Something went wrong.';
-    }
+  } else if (signedOut) {
+    // The first rows replaced the button above, so this bar offers one.
+    $('signinBar').classList.remove('hidden');
   }
-  if (status.state === 'logged_out' || status.state === 'error') {
-    // A refresh can resolve to a status-only answer (no usage-update) —
-    // stop the spinner now instead of letting it run out the 8s fallback.
-    endRefreshSpin();
-  }
+  endRefreshSpin();
 }
 
 // ---------- settings panel ----------
@@ -314,7 +300,7 @@ function endRefreshSpin() {
 // ---------- event wiring ----------
 event.listen('usage-update', (e) => {
   lastPayload = e.payload;
-  statusState = null;
+  failed = false;
   renderWidget(lastPayload);
   $('claudeAccount').innerHTML = renderAccount(lastPayload.account, 'Claude');
   showUpdated();
@@ -323,9 +309,7 @@ event.listen('usage-update', (e) => {
   endRefreshSpin();
 });
 
-event.listen('status', (e) => {
-  applyStatus(e.payload);
-});
+event.listen('status', (e) => showFailure(e.payload));
 
 $('refreshBtn').addEventListener('click', async () => {
   if (inFlightRefresh) return;

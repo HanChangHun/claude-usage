@@ -70,8 +70,10 @@ try {
   // The backend waits for the third failed poll before it says anything.
   await page.clock.runFor(10_000);
   assert.equal(await page.locator('#loginBtn').isVisible(), true);
+  await emit('status', { state: 'error', message: 'No connection' });
+  assert.equal(await page.locator('#emptyMsg').textContent(), 'No connection');
   await emit('status', { state: 'logged_out', message: 'Sign in to claude.ai' });
-  assert.equal(await page.locator('.empty-title').textContent(), 'Sign in needed');
+  assert.deepEqual(await texts('#emptyState'), ['Sign in needed Sign in to claude.ai Sign in to claude.ai']);
   await click('loginBtn');
   assert.equal((await invoked('open_login')).length, 1);
 
