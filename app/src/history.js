@@ -53,12 +53,14 @@ function binRange(bin) {
 }
 
 const items = () => (mode === 'usage' ? points : bins);
+// Shown until someone picks another reading or bar.
+const newest = () => (mode === 'usage' ? points.length - 1 : bins.findLastIndex(bin => bin.rise != null));
 
 // Shows one reading (Usage %) or one bar (Change) under the chart.
 function inspect(index) {
-  selected?.replaceChildren();
   const item = items()[index];
   if (!item) return;
+  selected.replaceChildren();
   current = index;
   if (mode === 'usage') {
     const change = item.delta == null ? 'Change unavailable across a break' : `+${fmt(item.delta)} pp since previous reading`;
@@ -148,8 +150,7 @@ function render() {
   current = -1;
   chart.setAttribute('tabindex', points.length ? '0' : '-1');
   $('historyDetail').textContent = 'Move over the chart to inspect it, or drag across it to choose a period.';
-  if (mode === 'usage') inspect(points.length - 1);
-  else inspect(bins.findLastIndex(bin => bin.rise != null));
+  inspect(newest());
 }
 
 // A preset ends now; Custom uses the From and To fields.
@@ -197,7 +198,9 @@ async function refresh() {
     else if (windows.has(fallback)) limit.value = fallback;
     limit.disabled = !windows.size;
     showWarning(result.warning);
+    const picked = current === newest() ? null : items()[current];
     render();
+    if (picked) inspect(items().findIndex(item => item.ts === picked.ts && item.from === picked.from && item.to === picked.to));
   } catch (error) {
     if (request !== sequence) return;
     showWarning(`Could not load history. ${String(error)}`);
@@ -221,6 +224,7 @@ function bindProvider(button) {
 function selectProvider(next) {
   provider = next;
   data = null;
+  current = -1;
   // Clear the old provider while loading so it cannot be mistaken for the new one.
   $('historyChart').replaceChildren();
   $('historyLatest').textContent = $('historyRise').textContent = '—';
@@ -335,5 +339,9 @@ document.querySelector('button[data-provider="antigravity"]').hidden =
   localStorage.getItem('antigravity-usage-enabled') !== 'true';
 setPressed('provider', provider);
 void refresh();
-setInterval(() => { if (!document.hidden) void refresh(); }, 60_000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) void refresh(); });
+// A custom period that is over cannot change any more, so it is not read again.
+function reload() {
+  if (!document.hidden && !(period().end < Date.now() - 5 * MINUTE)) void refresh();
+}
+setInterval(reload, 60_000);
+document.addEventListener('visibilitychange', reload);

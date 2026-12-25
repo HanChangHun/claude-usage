@@ -21,7 +21,57 @@ function setup() {
   };
 }
 
+// A reading every five minutes since midnight, for the automatic refresh.
+function setupToday() {
+  const midnight = new Date(2026, 11, 25).getTime();
+  window.replies.read_usage_history = ({ provider, start, end }) => {
+    const samples = [];
+    for (let ts = Math.max(start, midnight); ts <= end; ts += 300000) {
+      const reading = Math.floor((ts - midnight) / 300000);
+      samples.push({ ts: midnight + reading * 300000, provider, segment: 'a',
+        windows: [{ id: 'weekly', label: 'weekly', used_percent: 10 + reading / 4, resets_at: '2026-12-30T00:00:00Z' }] });
+    }
+    return { start, end, warning: null, samples };
+  };
+}
+
+async function checkAutomaticRefresh() {
+  const page = await newPage({ width: 920, height: 720 }, setupToday);
+  await page.clock.install({ time: new Date(2026, 11, 25, 12, 2) });
+  await page.goto('history.html');
+  await page.clock.runFor(100);
+  const detail = () => page.locator('#historyDetail').textContent();
+  const chart = page.locator('#historyChart');
+  // It shows the newest reading or bar, unless someone looks at another one.
+  for (const mode of ['usage', 'change']) {
+    await page.locator(`[data-mode="${mode}"]`).click();
+    const newest = await detail();
+    await page.clock.runFor(5 * 60_000);
+    assert.notEqual(await detail(), newest);
+    await chart.press('ArrowLeft');
+    await chart.press('ArrowLeft');
+    const chosen = await detail();
+    await page.clock.runFor(5 * 60_000);
+    assert.equal(await detail(), chosen);
+  }
+  // It reads a period again only while that can still change.
+  const reads = async () => {
+    await page.clock.runFor(100);
+    const count = () => page.evaluate(() => window.invoked.filter(([command]) => command === 'read_usage_history').length);
+    const before = await count();
+    await page.clock.runFor(5 * 60_000);
+    return await count() - before;
+  };
+  await page.locator('#historyFrom').fill('2026-12-25T09:00');
+  await page.locator('#historyTo').fill('2026-12-25T23:00');
+  assert.equal(await reads(), 5);
+  await page.locator('#historyTo').fill('2026-12-25T11:00');
+  assert.equal(await reads(), 0);
+  assert.deepEqual(page.errors, []);
+}
+
 try {
+  await checkAutomaticRefresh();
   const page = await newPage({ width: 920, height: 720 }, setup);
   await page.goto('history.html');
   await page.waitForFunction(() => document.getElementById('historyCount').textContent === '100');
