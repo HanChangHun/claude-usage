@@ -3,7 +3,6 @@ html:has(> .history-page) { height: auto; min-height: 100%; overflow: auto; }
 .history-app { max-width: 1200px; margin: auto; padding: 24px 28px; }
 .history-header { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 22px; }
 .history-header h1 { font-size: 22px; font-weight: 600; letter-spacing: -0.5px; }
-.history-header p { color: var(--text-muted); font-size: 12px; margin-top: 5px; }
 .history-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
 .segmented { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; padding: 3px; gap: 3px; background: var(--bg-sunk); }
 .segmented button { font: inherit; font-size: 12px; color: var(--text-muted); background: transparent; border: 0; border-radius: 5px; padding: 7px 12px; cursor: pointer; white-space: nowrap; }
