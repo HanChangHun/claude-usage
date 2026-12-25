@@ -79,7 +79,8 @@ impl History {
         };
         fs::create_dir_all(&self.directory)?;
         let day = ts.div_euclid(DAY_MS);
-        self.prune(day)?;
+        // Old files are removed when possible; they must not stop new readings.
+        let _ = self.prune(day);
         let mut file = OpenOptions::new()
             .create(true)
             .append(true)
@@ -383,6 +384,29 @@ mod tests {
         assert!(s.read("../other", now - DAY_MS, now).is_err());
         assert!(s.read("claude", now - 91 * DAY_MS, now).is_err());
         assert!(s.read("claude", now, now - 1).is_err());
+        fs::remove_dir_all(s.directory).unwrap();
+    }
+    #[cfg(windows)]
+    #[test]
+    fn an_old_file_in_use_does_not_stop_recording() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let mut s = store();
+        let now = 20_000 * DAY_MS;
+        fs::create_dir_all(&s.directory).unwrap();
+        let old = s.directory.join("19900.jsonl");
+        fs::write(&old, "").unwrap();
+        let in_use = OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(&old)
+            .unwrap();
+        assert!(s.record("claude", Some("org"), &rows(1.0), now).unwrap());
+        drop(in_use);
+        // Tried again with the next reading.
+        let next = now + INTERVAL_MS;
+        assert!(s.record("claude", Some("org"), &rows(2.0), next).unwrap());
+        assert!(!old.exists());
+        assert_eq!(s.read("claude", now - 1, next).unwrap().samples.len(), 2);
         fs::remove_dir_all(s.directory).unwrap();
     }
 }
