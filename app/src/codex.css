@@ -1,14 +1,11 @@
 .usage-content { flex: 1; min-height: 0; overflow-y: auto; }
-.usage-content .widget { overflow: visible; }
 .codex-section { padding: 0 1rem 1.1rem; display: flex; flex-direction: column; gap: 1.1rem; }
-.codex-status, .codex-help { font-size: 0.78rem; line-height: 1.5; color: var(--text-muted); }
-.codex-status { font-size: 0.74rem; overflow-wrap: anywhere; }
+.codex-status, .codex-help { font-size: 0.74rem; line-height: 1.5; color: var(--text-muted); }
+.codex-status { overflow-wrap: anywhere; }
 .codex-status[data-state="error"] { color: var(--crit); }
 .codex-rows { display: flex; flex-direction: column; gap: 1.1rem; } /* same row spacing as .widget */
-.codex-help { font-size: 0.74rem; }
 .local-api-help { overflow-wrap: anywhere; }
 .local-api-help[data-state="error"] { color: var(--crit); }
-.usage-content .settings { overflow: visible; }
 .usage-content:has(.codex-section:not(.hidden)) .empty { padding: 1rem 0.5rem; }
 .topbar, .bottombar { flex-shrink: 0; }
 button:focus-visible, input:focus-visible + .toggle-slider { outline: 2px solid var(--accent-strong); outline-offset: 2px; }
@@ -16,7 +13,6 @@ button:focus-visible, input:focus-visible + .toggle-slider { outline: 2px solid 
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
 .usage-content, .settings { color-scheme: dark; }
-.toggle input { display: block; position: absolute; opacity: 0; width: 1px; height: 1px; }
 @media (max-width: 360px) {
   .topbar { padding: 0.65rem 0.6rem; gap: 0.25rem; }
   .topbar-actions { gap: 0.25rem; }

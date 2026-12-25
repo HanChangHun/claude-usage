@@ -62,7 +62,7 @@ try {
   const wide = () => page.evaluate(() => document.documentElement.scrollWidth > innerWidth || document.querySelector('#winCloseBtn').offsetWidth < 28);
   const invoked = command => page.evaluate(command => window.invoked.filter(call => call[0] === command).map(call => call[1]), command);
   const saved = key => page.evaluate(key => localStorage.getItem(key), key);
-  const shot = name => page.screenshot({ path: path.join(output, `${name}.png`) });
+  const shot = name => page.screenshot({ path: path.join(output, `${name}.png`), animations: 'disabled' });
 
   // First start, without a session.
   await page.goto('index.html');

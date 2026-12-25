@@ -158,12 +158,10 @@ html, body {
 }
 
 .widget {
-  flex: 1;
   padding: 1.1rem 1rem;
   display: flex;
   flex-direction: column;
   gap: 1.1rem;
-  overflow-y: auto;
 }
 
 .row {
@@ -213,7 +211,6 @@ html, body {
   height: 100%;
   background: var(--accent);
   border-radius: 999px;
-  transition: width 0.7s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .bar .fill.warn { background: var(--warn); }
 .bar .fill.crit { background: var(--crit); }
@@ -349,7 +346,7 @@ html, body {
   font-size: 0.84rem;
   color: var(--text);
 }
-.toggle input { display: none; }
+.toggle input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .toggle-slider {
   position: relative;
   width: 32px;
