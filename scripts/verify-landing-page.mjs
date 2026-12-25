@@ -62,6 +62,12 @@ try {
   await tab.screenshot({ path: path.join(output, 'mini.png') });
   await claude.clock.runFor(60_000);
   await session(41);
+  // Any page can send a message, but only claude.ai is believed.
+  await tab.evaluate(() => new Promise(resolve => {
+    window.addEventListener('message', () => resolve());
+    window.postMessage({ src: 'claude-usage', payload: { ts: 0, data: { limits: [{ kind: 'session', percent: 99 }] } } }, '*');
+  }));
+  assert.equal(await tab.locator('#limits .row').first().textContent(), 'Session (5h)41%');
   // Without its tab the script stops: it neither asks again nor opens another one.
   await tab.close();
   const stopped = claude.waitForEvent('console', { predicate: message => message.text().includes('stopped'), timeout: 5000 });
