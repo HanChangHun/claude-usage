@@ -195,15 +195,23 @@ fn executable() -> Result<PathBuf, String> {
 
 fn needs_sign_in(output: &str) -> bool {
     let lower = output.to_ascii_lowercase();
-    lower.contains("login")
-        || lower.contains("sign in")
-        || lower.contains("authentication required")
-        || lower.contains("unauthenticated")
-        || lower.contains("unauthorized")
-        || lower.contains("credential")
-        || lower.contains("oauth")
-        || lower.contains("401")
-        || lower.contains("403")
+    [
+        "sign in",
+        "log in",
+        "not signed in",
+        "not logged in",
+        "authentication required",
+        "unauthenticated",
+        "unauthorized",
+        // OAuth's code for a login that expired or was revoked.
+        "invalid_grant",
+    ]
+    .iter()
+    .any(|text| lower.contains(text))
+        // As a whole word only: request IDs and times contain the digits too.
+        || lower
+            .split(|c: char| !c.is_ascii_alphanumeric())
+            .any(|word| matches!(word, "401" | "403"))
 }
 
 fn classify_failure(stderr: &str) -> String {
@@ -614,8 +622,25 @@ mod tests {
             classify_failure("flag provided but not defined: -output-format")
                 .contains("Update agy")
         );
-        assert!(classify_failure("connection reset by peer")
-            .contains("could not read subscription limits"));
+        for text in [
+            "You are not logged in",
+            "HTTP 403: Forbidden",
+            "oauth2: \"invalid_grant\" \"Token has been expired or revoked.\"",
+        ] {
+            assert_eq!(classify_failure(text), SIGN_IN, "{text}");
+        }
+        // A number inside another word and general help are no missing login.
+        for text in [
+            "connection reset by peer",
+            "request 8c401f failed",
+            "timeout after 4030 ms",
+            "usage: agy [login|logout], see the help on credentials and OAuth",
+        ] {
+            assert!(
+                classify_failure(text).contains("could not read subscription limits"),
+                "{text}"
+            );
+        }
     }
 
     #[test]
