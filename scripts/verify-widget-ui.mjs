@@ -218,10 +218,13 @@ try {
   await shot('signed-out');
   await click('signinBarBtn');
   assert.equal((await invoked('open_login')).length, 2);
+  // The age is written twice a minute, but not over a problem.
+  await page.clock.runFor(60_000);
+  assert.equal((await badge())[1], 'Not signed in');
   await emit('usage-update', claude(claudeLimits));
   assert.equal(await page.locator('#signinBar').isVisible(), false);
   assert.equal(await page.locator('#claudeProblem').textContent(), '');
-  await page.clock.runFor(3 * 60_000);
+  await page.clock.runFor(2 * 60_000);
   assert.deepEqual(await badge(), ['fresh', 'Updated 3m ago']);
   assert.deepEqual([await badgeWords(), await page.locator('#updatedBadge').getAttribute('title')], ['', 'Updated 3m ago']);
   assert.equal((await rows('widget'))[0], 'Session (5h) 38% 2h 27m');
