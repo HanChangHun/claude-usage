@@ -183,6 +183,12 @@ try {
   await click('fableToggle');
   assert.deepEqual([await badge(), await rows('widget')], [['error', 'Error'], claudeRows]);
   assert.deepEqual([await badgeWords(), await page.locator('#updatedBadge').getAttribute('title')], ['Error', 'HTTP 503']);
+  // A screen reader hears the reason once, and never "Updated 3m ago".
+  assert.deepEqual(await texts('[role="status"]:text("HTTP 503")'), ['HTTP 503']);
+  await page.evaluate(() => { window.announced = 0; new MutationObserver(() => { window.announced += 1; }).observe(document.getElementById('claudeProblem'), { childList: true }); });
+  await emit('status', { state: 'error', message: 'HTTP 503' });
+  assert.equal(await page.evaluate(() => window.announced), 0);
+  assert.equal(await page.locator('[role="status"] #updatedText, [aria-live] #updatedText').count(), 0);
   await emit('status', { state: 'logged_out', message: 'Sign in to claude.ai' });
   await click('fableToggle');
   await click('fableToggle');
@@ -194,6 +200,7 @@ try {
   assert.equal((await invoked('open_login')).length, 2);
   await emit('usage-update', claude(claudeLimits));
   assert.equal(await page.locator('#signinBar').isVisible(), false);
+  assert.equal(await page.locator('#claudeProblem').textContent(), '');
   await page.clock.runFor(3 * 60_000);
   assert.deepEqual(await badge(), ['fresh', 'Updated 3m ago']);
   assert.deepEqual([await badgeWords(), await page.locator('#updatedBadge').getAttribute('title')], ['', 'Updated 3m ago']);

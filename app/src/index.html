@@ -26,6 +26,7 @@
       </div>
       <div class="topbar-actions">
         <span class="updated-badge" id="updatedBadge"><span class="dot"></span><span id="updatedText">Connecting…</span></span>
+        <span class="sr-only" id="claudeProblem" role="status"></span>
         <button class="icon-btn" id="refreshBtn" title="Refresh now">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10"/><path d="M20.49 15a9 9 0 0 1-14.85 3.36L1 14"/></svg>
         </button>
@@ -52,7 +53,7 @@
           <path d="M0 -11 C1.2 -3 3 -1.2 11 0 C3 1.2 1.2 3 0 11 C-1.2 3 -3 1.2 -11 0 C-3 -1.2 -1.2 -3 0 -11 Z"/>
         </svg>
         <div class="empty-title">Setting up…</div>
-        <p class="empty-msg" id="emptyMsg">Looking for your claude.ai session.</p>
+        <p class="empty-msg" id="emptyMsg" role="status">Looking for your claude.ai session.</p>
         <button class="ghost-btn hidden" id="loginBtn">Sign in to claude.ai</button>
       </div>
     </section>
@@ -144,7 +145,7 @@
         <button class="settings-btn" id="signOutBtn">Sign out of claude.ai</button>
         <button class="settings-btn" id="checkUpdateBtn">Check for updates</button>
       </div>
-      <div class="settings-status hidden" id="settingsStatus"></div>
+      <div class="settings-status hidden" id="settingsStatus" role="status"></div>
       <div class="settings-meta">
         <button class="kofi-btn" id="kofiBtn" title="Support the developer on Ko-fi">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4z"/><line x1="6" y1="2" x2="6" y2="4"/><line x1="10" y1="2" x2="10" y2="4"/><line x1="14" y1="2" x2="14" y2="4"/></svg>

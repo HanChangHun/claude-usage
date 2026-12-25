@@ -207,6 +207,11 @@ function tickCountdowns() {
   showUpdated();
 }
 
+// For role="status" elements: the same text written again is read out again.
+function announce(id, text) {
+  if ($(id).textContent !== text) $(id).textContent = text;
+}
+
 // The backend reports failures only; a good reading arrives as 'usage-update'.
 function showFailure({ state, message }) {
   const signedOut = state === 'logged_out';
@@ -215,14 +220,15 @@ function showFailure({ state, message }) {
   if (signedOut) setBadge('signed-out', 'Not signed in', message);
   else setBadge('error', 'Error', message);
   if (!lastPayload) {
-    $('emptyMsg').textContent = message;
+    announce('emptyMsg', message);
     if (signedOut) {
       $('emptyState').querySelector('.empty-title').textContent = 'Sign in needed';
       $('loginBtn').classList.remove('hidden');
     }
-  } else if (signedOut) {
+  } else {
+    announce('claudeProblem', message);
     // The first rows replaced the button above, so this bar offers one.
-    $('signinBar').classList.remove('hidden');
+    if (signedOut) $('signinBar').classList.remove('hidden');
   }
   endRefreshSpin();
 }
@@ -304,6 +310,7 @@ event.listen('usage-update', (e) => {
   renderWidget(lastPayload);
   $('claudeAccount').innerHTML = renderAccount(lastPayload.account, 'Claude');
   showUpdated();
+  announce('claudeProblem', '');
   $('signinBar').classList.add('hidden');
   pulseLive();
   endRefreshSpin();

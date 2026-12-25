@@ -78,6 +78,7 @@ html, body {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+.sr-only { position: absolute; clip-path: inset(50%); }
 /* In a narrow window the dot stands for "Updated …", which stays as its tooltip
    and for screen readers. A problem keeps its words as long as they fit. */
 @media (max-width: 480px) {
