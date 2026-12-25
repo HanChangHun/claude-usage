@@ -164,7 +164,7 @@ claude-usage-app recommend --prefer claude,codex --max-used 90 --max-used-codex 
 claude-usage-app help
 ```
 
-`recommend` goes through `--prefer` (default `claude,codex`) and prints the first provider that is not at or above its ceiling. The ceiling is `--max-used` (default 90), or `--max-used-claude`, `--max-used-codex` and `--max-used-antigravity` for one provider. A provider with unknown numbers (switched off, signed out, or older than `--max-age` seconds, default 600) is not skipped. If it is the one chosen, the JSON answer says `"confident": false`. With `--claude-model opus`, the weekly limits of other Claude models are ignored; the session and the weekly limit for all models always count. The reason goes to stderr.
+`recommend` goes through `--prefer` (default `claude,codex`) and prints the first provider that is not at or above its ceiling. The ceiling is `--max-used` (default 90), or `--max-used-claude`, `--max-used-codex` and `--max-used-antigravity` for one provider. A provider with unknown numbers (switched off, signed out, or older than `--max-age` seconds, default 600) is not skipped. If it is the one chosen, the JSON answer says `"confident": false`. With `--claude-model opus`, the weekly limits of other Claude models are ignored; the session and the weekly limit for all models always count. Without `--json`, the reason goes to stderr.
 
 | Exit code | Meaning |
 |---|---|
@@ -200,7 +200,7 @@ It answers only with the cookies of a signed-in session. The app therefore has a
 3. It requests the usage with these cookies (`reqwest`).
 4. It sends the rows to the widget as a Tauri event.
 
-When the session has expired, the widget shows a sign-in button. After three failed checks in a row the sign-in window also opens by itself, at most once every 6 hours. Network errors and challenge pages do not count.
+When the session has expired, the widget shows a sign-in button after three failed checks in a row, or at once when you refresh by hand. After three failed checks the sign-in window also opens by itself, at most once every 6 hours. Network errors and challenge pages do not count.
 
 The app is made with Tauri 2, Rust, the WebView2 of Windows and plain JavaScript.
 

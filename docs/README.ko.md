@@ -164,7 +164,7 @@ claude-usage-app recommend --prefer claude,codex --max-used 90 --max-used-codex 
 claude-usage-app help
 ```
 
-`recommend`는 `--prefer` 순서(기본값 `claude,codex`)대로 보면서 상한에 도달하지 않은 첫 서비스를 출력합니다. 상한은 `--max-used`(기본값 90)이고, 서비스마다 `--max-used-claude`, `--max-used-codex`, `--max-used-antigravity`로 따로 정할 수 있습니다. 수치를 알 수 없는 서비스(꺼져 있거나, 로그아웃됐거나, `--max-age`초(기본값 600)보다 오래된 경우)는 건너뛰지 않습니다. 그런 서비스가 선택되면 JSON 응답에 `"confident": false`가 들어갑니다. `--claude-model opus`를 주면 다른 Claude 모델의 주간 한도는 무시하고, 세션 한도와 모든 모델의 주간 한도는 항상 반영합니다. 이유는 stderr로 출력합니다.
+`recommend`는 `--prefer` 순서(기본값 `claude,codex`)대로 보면서 상한에 도달하지 않은 첫 서비스를 출력합니다. 상한은 `--max-used`(기본값 90)이고, 서비스마다 `--max-used-claude`, `--max-used-codex`, `--max-used-antigravity`로 따로 정할 수 있습니다. 수치를 알 수 없는 서비스(꺼져 있거나, 로그아웃됐거나, `--max-age`초(기본값 600)보다 오래된 경우)는 건너뛰지 않습니다. 그런 서비스가 선택되면 JSON 응답에 `"confident": false`가 들어갑니다. `--claude-model opus`를 주면 다른 Claude 모델의 주간 한도는 무시하고, 세션 한도와 모든 모델의 주간 한도는 항상 반영합니다. `--json`을 쓰지 않으면 이유는 stderr로 출력합니다.
 
 | 종료 코드 | 의미 |
 |---|---|
@@ -200,7 +200,7 @@ GET https://claude.ai/api/organizations/<org_id>/usage
 3. 이 쿠키로 사용량을 요청합니다(`reqwest`).
 4. 행을 Tauri 이벤트로 위젯에 보냅니다.
 
-세션이 만료되면 위젯에 로그인 버튼이 나타납니다. 확인이 세 번 연속 실패하면 로그인 창도 자동으로 열립니다. 자동으로 열리는 것은 6시간에 한 번까지입니다. 네트워크 오류와 챌린지 페이지는 세지 않습니다.
+세션이 만료되면 확인이 세 번 연속 실패한 뒤 위젯에 로그인 버튼이 나타납니다. 직접 새로 고치면 바로 나타납니다. 세 번 연속 실패하면 로그인 창도 자동으로 열립니다. 자동으로 열리는 것은 6시간에 한 번까지입니다. 네트워크 오류와 챌린지 페이지는 세지 않습니다.
 
 앱은 Tauri 2, Rust, Windows의 WebView2, 프레임워크 없는 JavaScript로 만들었습니다.
 

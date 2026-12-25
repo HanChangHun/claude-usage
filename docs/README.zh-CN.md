@@ -164,7 +164,7 @@ claude-usage-app recommend --prefer claude,codex --max-used 90 --max-used-codex 
 claude-usage-app help
 ```
 
-`recommend` 按 `--prefer` 的顺序（默认 `claude,codex`）查看，输出第一个未达到上限的服务。上限是 `--max-used`（默认 90），也可以用 `--max-used-claude`、`--max-used-codex` 和 `--max-used-antigravity` 为单个服务设置。数值未知的服务（已关闭、已退出登录，或数据早于 `--max-age` 秒，默认 600）不会被跳过。如果选中的正是这样的服务，JSON 应答中会有 `"confident": false`。使用 `--claude-model opus` 时，忽略其他 Claude 模型的每周限额；会话限额和所有模型的每周限额始终计入。原因输出到 stderr。
+`recommend` 按 `--prefer` 的顺序（默认 `claude,codex`）查看，输出第一个未达到上限的服务。上限是 `--max-used`（默认 90），也可以用 `--max-used-claude`、`--max-used-codex` 和 `--max-used-antigravity` 为单个服务设置。数值未知的服务（已关闭、已退出登录，或数据早于 `--max-age` 秒，默认 600）不会被跳过。如果选中的正是这样的服务，JSON 应答中会有 `"confident": false`。使用 `--claude-model opus` 时，忽略其他 Claude 模型的每周限额；会话限额和所有模型的每周限额始终计入。不使用 `--json` 时，原因输出到 stderr。
 
 | 退出码 | 含义 |
 |---|---|
@@ -200,7 +200,7 @@ GET https://claude.ai/api/organizations/<org_id>/usage
 3. 使用这些 Cookie 请求使用量（`reqwest`）。
 4. 通过 Tauri 事件把各行发送给小工具。
 
-会话过期后，小工具会显示登录按钮。连续三次检查失败后，登录窗口也会自动打开，最多每 6 小时一次。网络错误和质询页面不计入。
+会话过期后，连续三次检查失败时小工具会显示登录按钮，手动刷新时则立即显示。连续三次检查失败后，登录窗口也会自动打开，最多每 6 小时一次。网络错误和质询页面不计入。
 
 应用使用 Tauri 2、Rust、Windows 自带的 WebView2 和不带框架的 JavaScript 编写。
 
