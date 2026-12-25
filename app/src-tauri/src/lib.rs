@@ -359,14 +359,13 @@ fn toggle_autostart(app: &AppHandle) -> bool {
 /// the embedded webview to the logout URL. The user can then sign in
 /// again with a different account, or close the window.
 fn sign_out(app: AppHandle) {
-    let Some(claude) = app.get_webview_window("claude") else {
+    let Some(window) = app.get_webview_window("claude") else {
         return;
     };
     claude::session(&app).signed_out();
-    // Try to clear all non-HttpOnly cookies via JS, then navigate to /logout.
-    // The HttpOnly sessionKey cookie can only be cleared by the server via
-    // its logout response — that's why we hit /logout afterwards.
-    let _ = claude.eval(
+    // Clear all non-HttpOnly cookies via JS, then navigate to /logout, where
+    // the server ends the session and clears the HttpOnly sessionKey cookie.
+    let _ = window.eval(
         r#"(function(){
             try {
                 document.cookie.split(';').forEach(c => {
@@ -381,6 +380,7 @@ fn sign_out(app: AppHandle) {
             location.href = 'https://claude.ai/logout';
         })();"#,
     );
+    claude::forget_login(app.clone(), window);
     show_claude_login(&app);
     report_failure(
         &app,

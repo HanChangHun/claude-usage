@@ -9,7 +9,7 @@ use std::{
     sync::{Mutex, MutexGuard, OnceLock},
     time::Duration,
 };
-use tauri::{webview::Cookie, AppHandle, Manager};
+use tauri::{webview::Cookie, AppHandle, Manager, WebviewWindow};
 use url::Url;
 
 pub const BASE: &str = "https://claude.ai/";
@@ -174,6 +174,42 @@ pub fn session(app: &AppHandle) -> MutexGuard<'_, Session> {
     lock(app.state::<Mutex<Session>>().inner())
 }
 
+/// Deadlocks the WebView2 thread on Windows when called on the main thread.
+fn cookies(window: &WebviewWindow) -> tauri::Result<Vec<Cookie<'static>>> {
+    window.cookies_for_url(Url::parse(BASE).expect("valid address"))
+}
+
+/// The logout page ends the session on the server. If it does not load, the
+/// session cookie would stay, so this removes it here a little later.
+pub fn forget_login(app: AppHandle, window: WebviewWindow) {
+    std::thread::spawn(move || {
+        let old = cookies(&window).unwrap_or_default();
+        std::thread::sleep(Duration::from_secs(5));
+        for cookie in leftovers(&old, cookies(&window).unwrap_or_default()) {
+            let _ = window.delete_cookie(cookie);
+        }
+        // A refresh in the meantime may have used the old login once more.
+        session(&app).signed_out();
+    });
+}
+
+/// The cookies of the old login that are still there. New ones may belong to
+/// the next sign-in, and Cloudflare's (`cf_clearance`, `__cf_bm`) to the
+/// browser; the sign-in page needs both.
+fn leftovers(old: &[Cookie<'_>], now: Vec<Cookie<'static>>) -> Vec<Cookie<'static>> {
+    now.into_iter()
+        .filter(|c| old.iter().any(|o| o.name_value() == c.name_value()))
+        .filter(|c| !c.name().trim_start_matches('_').starts_with("cf"))
+        .flat_map(|c| {
+            // WebView2 deletes only on an exact match, and a cookie for the
+            // whole domain has a leading dot there. wry drops one, so add two.
+            let mut whole_domain = c.clone();
+            whole_domain.set_domain(format!("..{}", c.domain().unwrap_or_default()));
+            [c, whole_domain]
+        })
+        .collect()
+}
+
 /// `None` when the login changed while the answer was under way: it says
 /// nothing about the next one.
 pub async fn read(app: &AppHandle) -> Result<Option<Reading>, Failure> {
@@ -181,14 +217,10 @@ pub async fn read(app: &AppHandle) -> Result<Option<Reading>, Failure> {
         return Ok(None);
     };
     let generation = session(app).generation;
-    // cookies_for_url is synchronous and deadlocks the WebView2 thread on Windows
-    // when called from a sync context — wrap in spawn_blocking to be safe.
-    let (cookies, visible) = tokio::task::spawn_blocking(move || {
-        let url = Url::parse(BASE).expect("valid address");
-        (window.cookies_for_url(url), window.is_visible())
-    })
-    .await
-    .map_err(|e| Failure::Other(format!("spawn_blocking join error: {e}")))?;
+    let (cookies, visible) =
+        tokio::task::spawn_blocking(move || (cookies(&window), window.is_visible()))
+            .await
+            .map_err(|e| Failure::Other(format!("spawn_blocking join error: {e}")))?;
     let cookies = cookies.map_err(|e| Failure::Other(format!("cookies_for_url failed: {e}")))?;
     if visible.unwrap_or(false) {
         // The login can change at any time while the window is open.
@@ -527,6 +559,35 @@ mod tests {
             assert!(session.org.is_none() && session.rejected.is_none());
             assert_eq!(session.failures, LOGIN_FAIL_THRESHOLD + 1);
         }
+    }
+
+    #[test]
+    fn sign_out_removes_what_is_left_of_the_old_login() {
+        let cookie = |name: &'static str, value: &'static str| {
+            Cookie::build((name, value)).domain(".claude.ai").build()
+        };
+        let old = [
+            cookie("sessionKey", "old"),
+            cookie("step", "1"),
+            cookie("__cf_bm", "1"),
+        ];
+        let mut session = cookie("sessionKey", "old");
+        session.set_secure(true);
+        let now = vec![
+            session,
+            cookie("step", "2"),
+            cookie("__cf_bm", "1"),
+            cookie("new", "1"),
+        ];
+        let left = leftovers(&old, now);
+        let left: Vec<_> = left.iter().map(|c| (c.name(), c.domain())).collect();
+        assert_eq!(
+            left,
+            [
+                ("sessionKey", Some("claude.ai")),
+                ("sessionKey", Some(".claude.ai"))
+            ]
+        );
     }
 
     #[test]
