@@ -103,7 +103,6 @@ fn now_ms() -> i64 {
         .unwrap_or(0)
 }
 
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         // Registered first so a second launch exits before any other plugin
