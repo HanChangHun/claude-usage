@@ -200,7 +200,7 @@ pub fn sync_snapshot(app: &tauri::AppHandle) {
     snapshot::sync_codex_accounts(bindings);
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Usage {
     #[serde(default)]
@@ -218,8 +218,8 @@ struct Account {
     plan_type: Option<String>,
 }
 
-// Same rows as `codexLimits()` in `app/src/codex.js`: the 5-hour session
-// window when the plan reports one, then the weekly window. Spark is omitted.
+// The 5-hour session window when the plan reports one, then the weekly window.
+// Spark is omitted.
 const WINDOWS: [(u64, &str, &str); 2] = [
     (300, "session", "Codex session (5h)"),
     (10_080, "weekly", "Codex weekly"),
@@ -281,16 +281,15 @@ struct AccountReply {
     account: Option<Account>,
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Bucket {
     limit_id: Option<String>,
-    limit_name: Option<String>,
     primary: Option<Window>,
     secondary: Option<Window>,
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Window {
     used_percent: f64,
@@ -397,21 +396,11 @@ fn resolve_home(home: Option<String>) -> Result<Option<PathBuf>, String> {
     Ok(Some(path))
 }
 
-/// What the page gets: Codex's answer and the rows made from it.
+/// What the page gets.
 #[derive(Serialize)]
 pub struct Answer {
     windows: Vec<snapshot::Window>,
-    #[serde(flatten)]
-    usage: Usage,
-}
-
-impl From<Usage> for Answer {
-    fn from(usage: Usage) -> Self {
-        Answer {
-            windows: usage.windows(),
-            usage,
-        }
-    }
+    account: Option<Account>,
 }
 
 /// `primary` marks the widget's Personal account, wherever its home is. Every
@@ -427,7 +416,10 @@ pub async fn read_codex_usage(
     if primary {
         snapshot::mark_answered(Provider::Codex, crate::now_ms());
     }
-    result.map(Answer::from)
+    result.map(|usage| Answer {
+        windows: usage.windows(),
+        account: usage.account,
+    })
 }
 
 async fn read_usage(
@@ -567,8 +559,6 @@ mod tests {
         assert_eq!(rows.len(), 2);
         assert_eq!(rows[0].id, "session");
         assert_eq!(rows[0].label, "Codex session (5h)");
-        let answer = serde_json::to_value(Answer::from(u)).unwrap();
-        assert_eq!(answer["windows"], serde_json::to_value(&rows).unwrap());
         assert_eq!(rows[0].resets_at.as_deref(), Some("2026-11-27T05:00:00Z"));
         assert_eq!(rows[1].id, "weekly");
         assert_eq!(rows[1].used_percent, 40.0);

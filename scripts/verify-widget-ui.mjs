@@ -41,7 +41,7 @@ const claudeLimits = [
 ];
 const codex = used => ({ account: { email: `${used}@example.com`, planType: 'plus' }, windows: [
   row('session', 'Codex session (5h)', used, later(3)), row('weekly', 'Codex weekly', used + 30, later(90))] });
-const agy = used => ({ windows: [row('session', 'Gemini session (5h)', used, later(4)), row('weekly', 'Gemini weekly', used + 45)] });
+const agy = used => [row('session', 'Gemini session (5h)', used, later(4)), row('weekly', 'Gemini weekly', used + 45)];
 
 try {
   const page = await newPage({ width: 440, height: 420 }, setup);
@@ -145,7 +145,7 @@ try {
   await emit('antigravity-refresh', false);
   await fail('team', { code: 1 });
   await answer('personal', { account: null, windows: [] });
-  await answer('agy', { windows: [] });
+  await answer('agy', []);
   assert.match((await problems('codexSection')).join('|'), /^Codex: No Codex limits reported\..*\|Codex <b>Team: Could not refresh Codex\. Please retry\.$/);
   assert.match((await problems('antigravitySection')).join('|'), /^No Antigravity limits reported\./);
 

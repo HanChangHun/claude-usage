@@ -25,9 +25,8 @@ export async function initAntigravity({ fillLimits }) {
     status.classList.toggle('hidden', rows.childElementCount > 0);
     status.dataset.state = '';
     try {
-      const usage = await window.__TAURI__.core.invoke('read_antigravity_usage', { manual });
+      const limits = await window.__TAURI__.core.invoke('read_antigravity_usage', { manual });
       if (!enabled || requestGeneration !== generation) return;
-      const limits = usage.windows;
       fillLimits(rows, limits, 'Gemini');
       status.classList.toggle('hidden', limits.length > 0);
       status.textContent = 'No Antigravity limits reported. Check your Google login in agy, then use the top refresh button.';

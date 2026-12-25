@@ -6,9 +6,9 @@
 //! credentials or calls Google itself, and it keeps the agy runs infrequent.
 use crate::{
     cli_tool,
-    snapshot::{self, Provider, Status},
+    snapshot::{self, Provider, Status, Window},
 };
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use std::{
     ffi::OsString,
     path::PathBuf,
@@ -63,77 +63,53 @@ impl<T: Into<String>> From<T> for AgyError {
 
 struct Reading {
     at_ms: i64,
-    result: Result<Usage, AgyError>,
+    result: Result<Vec<Window>, AgyError>,
 }
 
-#[derive(Serialize, Debug, PartialEq, Clone)]
-#[serde(rename_all = "camelCase")]
-pub struct Usage {
-    pub groups: Vec<Group>,
-}
-
-#[derive(Serialize, Debug, PartialEq, Clone)]
-#[serde(rename_all = "camelCase")]
-pub struct Group {
-    pub name: String,
-    pub buckets: Vec<Bucket>,
-}
-
-#[derive(Serialize, Debug, PartialEq, Clone)]
-#[serde(rename_all = "camelCase")]
-pub struct Bucket {
-    pub id: Option<String>,
-    pub name: Option<String>,
-    pub window: Option<String>,
-    pub remaining_fraction: f64,
-    pub reset_time: Option<String>,
-}
-
-// Same rows as `antigravityLimits()` in `app/src/antigravity.js`: only the
-// Gemini group's 5-hour and weekly buckets; the third-party pool is omitted.
 const WINDOWS: [(&str, &str, &str, u64); 2] = [
     ("5h", "session", "Gemini session (5h)", 300),
     ("weekly", "weekly", "Gemini weekly", 10_080),
 ];
 
-impl Usage {
-    pub fn windows(&self) -> Vec<snapshot::Window> {
-        let is_gemini = |g: &&Group| {
-            g.name.to_ascii_lowercase().contains("gemini")
-                || g.buckets.iter().any(|b| {
-                    b.id.as_deref()
-                        .is_some_and(|id| id.to_ascii_lowercase().starts_with("gemini-"))
-                })
-        };
-        let Some(group) = self.groups.iter().find(is_gemini) else {
-            return Vec::new();
-        };
-        WINDOWS
-            .iter()
-            .filter_map(|(key, id, label, minutes)| {
-                let bucket = group.buckets.iter().find(|b| {
-                    b.window
+/// Only the Gemini group's 5-hour and weekly buckets; the third-party pool is
+/// omitted.
+fn gemini_rows(groups: &[CliGroup]) -> Vec<Window> {
+    let is_gemini = |g: &&CliGroup| {
+        g.name.to_ascii_lowercase().contains("gemini")
+            || g.buckets.iter().any(|b| {
+                b.id.as_deref()
+                    .is_some_and(|id| id.to_ascii_lowercase().starts_with("gemini-"))
+            })
+    };
+    let Some(group) = groups.iter().find(is_gemini) else {
+        return Vec::new();
+    };
+    WINDOWS
+        .iter()
+        .filter_map(|(key, id, label, minutes)| {
+            let bucket = group.buckets.iter().find(|b| {
+                b.remaining_fraction.is_some()
+                    && b.window
                         .as_deref()
                         .is_some_and(|w| w.trim().eq_ignore_ascii_case(key))
-                })?;
-                let remaining = bucket.remaining_fraction.clamp(0.0, 1.0);
-                Some(snapshot::Window {
-                    id: id.to_string(),
-                    label: label.to_string(),
-                    used_percent: (1.0 - remaining) * 100.0,
-                    window_minutes: Some(*minutes),
-                    // agy reports the Unix epoch for a window that hasn't started.
-                    resets_at: bucket
-                        .reset_time
-                        .as_deref()
-                        .and_then(snapshot::parse_rfc3339_ms)
-                        .filter(|ms| *ms > 86_400_000)
-                        .and_then(snapshot::rfc3339_from_ms),
-                    model: None,
-                })
+            })?;
+            let remaining = bucket.remaining_fraction?.clamp(0.0, 1.0);
+            Some(Window {
+                id: id.to_string(),
+                label: label.to_string(),
+                used_percent: (1.0 - remaining) * 100.0,
+                window_minutes: Some(*minutes),
+                // agy reports the Unix epoch for a window that hasn't started.
+                resets_at: bucket
+                    .reset_time
+                    .as_deref()
+                    .and_then(snapshot::parse_rfc3339_ms)
+                    .filter(|ms| *ms > 86_400_000)
+                    .and_then(snapshot::rfc3339_from_ms),
+                model: None,
             })
-            .collect()
-    }
+        })
+        .collect()
 }
 
 #[derive(Deserialize)]
@@ -167,7 +143,6 @@ struct CliGroup {
 #[derive(Deserialize)]
 struct CliBucket {
     id: Option<String>,
-    name: Option<String>,
     window: Option<String>,
     remaining_fraction: Option<f64>,
     reset_time: Option<String>,
@@ -241,7 +216,7 @@ fn classify_failure(stderr: &str) -> AgyError {
     "Antigravity could not read subscription limits. Check your connection and Google login in agy, then retry.".into()
 }
 
-fn parse_usage(stdout: &str) -> Result<Usage, AgyError> {
+fn parse_usage(stdout: &str) -> Result<Vec<Window>, AgyError> {
     let trimmed = stdout.trim();
     if trimmed.is_empty() {
         return Err("Antigravity returned no usage data.".into());
@@ -286,35 +261,7 @@ fn parse_usage(stdout: &str) -> Result<Usage, AgyError> {
         .data
         .ok_or_else(|| "Antigravity returned no usage data.".to_string())?;
 
-    let groups = data
-        .groups
-        .into_iter()
-        .map(|group| {
-            let buckets = group
-                .buckets
-                .into_iter()
-                .filter_map(|bucket| {
-                    let remaining_fraction = bucket.remaining_fraction?;
-                    if !remaining_fraction.is_finite() {
-                        return None;
-                    }
-                    Some(Bucket {
-                        id: bucket.id,
-                        name: bucket.name,
-                        window: bucket.window,
-                        remaining_fraction,
-                        reset_time: bucket.reset_time,
-                    })
-                })
-                .collect();
-            Group {
-                name: group.name,
-                buckets,
-            }
-        })
-        .collect();
-
-    Ok(Usage { groups })
+    Ok(gemini_rows(&data.groups))
 }
 
 async fn read_stdout<R: AsyncRead + Unpin>(reader: R) -> Result<String, String> {
@@ -353,35 +300,18 @@ fn is_due(last: Option<&Reading>, manual: bool, now_ms: i64) -> bool {
     elapsed >= BACKGROUND_INTERVAL_MS
 }
 
-/// What the page gets: agy's answer and the rows made from it.
-#[derive(Serialize)]
-pub struct Answer {
-    windows: Vec<snapshot::Window>,
-    #[serde(flatten)]
-    usage: Usage,
-}
-
-impl From<Usage> for Answer {
-    fn from(usage: Usage) -> Self {
-        Answer {
-            windows: usage.windows(),
-            usage,
-        }
-    }
-}
-
 #[tauri::command]
-pub async fn read_antigravity_usage(manual: bool) -> Result<Answer, String> {
+pub async fn read_antigravity_usage(manual: bool) -> Result<Vec<Window>, String> {
     // The refresh that is already running also answers for this one.
     let mut last = QUERY
         .try_lock()
         .map_err(|_| "An Antigravity refresh is already running.".to_string())?;
     let result = read_usage(&mut last, manual).await;
     snapshot::mark_answered(Provider::Antigravity, crate::now_ms());
-    result.map(Answer::from).map_err(|e| e.to_string())
+    result.map_err(|e| e.to_string())
 }
 
-async fn read_usage(last: &mut Option<Reading>, manual: bool) -> Result<Usage, AgyError> {
+async fn read_usage(last: &mut Option<Reading>, manual: bool) -> Result<Vec<Window>, AgyError> {
     if STOPPED.load(Ordering::SeqCst) {
         return Err(AgyError::ModelTurn);
     }
@@ -411,14 +341,9 @@ async fn read_usage(last: &mut Option<Reading>, manual: bool) -> Result<Usage, A
 /// Usage history keeps only fresh agy readings, never the cached one.
 fn record_history(reading: &Reading) {
     match &reading.result {
-        Ok(usage) if snapshot::state(Provider::Antigravity).status != Status::Disabled => {
+        Ok(windows) if snapshot::state(Provider::Antigravity).status != Status::Disabled => {
             let identity = format!("agy-{}", LOGIN_EPOCH.load(Ordering::SeqCst));
-            crate::history::record(
-                "antigravity",
-                Some(&identity),
-                &usage.windows(),
-                reading.at_ms,
-            );
+            crate::history::record("antigravity", Some(&identity), windows, reading.at_ms);
         }
         Err(AgyError::SignIn) => {
             LOGIN_EPOCH.fetch_add(1, Ordering::SeqCst);
@@ -429,9 +354,9 @@ fn record_history(reading: &Reading) {
 
 fn record(reading: &Reading) {
     match &reading.result {
-        Ok(usage) => snapshot::record_ok(
+        Ok(windows) => snapshot::record_ok(
             Provider::Antigravity,
-            usage.windows(),
+            windows.clone(),
             None,
             None,
             reading.at_ms,
@@ -451,7 +376,7 @@ fn record(reading: &Reading) {
     }
 }
 
-async fn query() -> Result<Usage, AgyError> {
+async fn query() -> Result<Vec<Window>, AgyError> {
     let mut command = cli_tool::hidden(executable()?);
     command
         .args(["--print", "/usage", "--output-format", "json"])
@@ -546,54 +471,44 @@ mod tests {
     }"#;
 
     #[test]
-    fn parses_real_usage_payload() {
-        let usage = parse_usage(SAMPLE_JSON).expect("sample payload should parse");
-        assert_eq!(usage.groups.len(), 2);
-        assert_eq!(usage.groups[0].name, "Gemini Models");
-        assert_eq!(usage.groups[0].buckets.len(), 2);
-        assert_eq!(
-            usage.groups[0].buckets[0].id.as_deref(),
-            Some("gemini-weekly")
-        );
-        assert_eq!(usage.groups[0].buckets[0].window.as_deref(), Some("weekly"));
-        assert!((usage.groups[0].buckets[0].remaining_fraction - 0.9524).abs() < 1e-9);
-        assert_eq!(
-            usage.groups[0].buckets[1].reset_time.as_deref(),
-            Some("2026-11-26T06:14:34Z")
-        );
-    }
-
-    #[test]
     fn gemini_rows_like_the_widget() {
-        let usage = parse_usage(SAMPLE_JSON).unwrap();
-        let rows = usage.windows();
-        let answer = serde_json::to_value(Answer::from(usage)).unwrap();
-        assert_eq!(answer["windows"], serde_json::to_value(&rows).unwrap());
+        let rows = parse_usage(SAMPLE_JSON).expect("sample payload should parse");
         assert_eq!(rows.len(), 2);
         assert_eq!(rows[0].id, "session");
         assert_eq!(rows[0].label, "Gemini session (5h)");
         assert!((rows[0].used_percent - 17.09).abs() < 1e-6);
         assert_eq!(rows[0].resets_at.as_deref(), Some("2026-11-26T06:14:34Z"));
         assert_eq!(rows[1].id, "weekly");
+        assert!((rows[1].used_percent - 4.76).abs() < 1e-6);
         let epoch =
             parse_usage(&SAMPLE_JSON.replace("2026-12-03T01:14:34Z", "1970-01-01T00:00:00Z"))
-                .unwrap()
-                .windows();
+                .unwrap();
         assert_eq!(epoch[1].resets_at, None);
+    }
+
+    #[test]
+    fn bucket_without_a_fraction_is_no_row() {
+        // The bucket IDs alone also tell which group is Gemini.
+        let output = SAMPLE_JSON
+            .replace("Gemini Models", "Models")
+            .replace("\"remaining_fraction\": 0.8291,", "");
+        let rows = parse_usage(&output).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].id, "weekly");
     }
 
     #[test]
     fn parses_json_after_preamble_lines() {
         let output = format!("Fetching usage...\n{}", SAMPLE_JSON.replace('\n', ""));
-        let usage = parse_usage(&output).expect("trailing JSON line should parse");
-        assert_eq!(usage.groups.len(), 2);
+        let rows = parse_usage(&output).expect("trailing JSON line should parse");
+        assert_eq!(rows.len(), 2);
     }
 
     #[test]
     fn parses_agy_1_5_output_with_extra_fields() {
         // Shape of `agy --print /usage --output-format json` from agy 1.5.18.
         let output = r#"{"conversation_id":"","status":"SUCCESS","response":"Gemini Models\tFive Hour Limit Remaining\t54%\t2026-12-02T08:22:28Z\n","duration_seconds":0,"num_turns":0,"usage":{"input_tokens":0,"output_tokens":0,"total_tokens":0},"command":{"name":"usage","data":{"description":"Within each group, models share a weekly limit and a 5-hour limit.","groups":[{"name":"Gemini Models","description":"Models within this group: Gemini 4 Neon","buckets":[{"id":"gemini-weekly","name":"Weekly Limit Remaining","description":"You have used some of your weekly limit.","window":"weekly","remaining_fraction":0.25976330041885376,"reset_time":"2026-12-08T06:48:12Z"},{"id":"gemini-5h","name":"Five Hour Limit Remaining","window":"5h","remaining_fraction":0.5441849231719971,"reset_time":"2026-12-02T08:22:28Z"}]}]}}}"#;
-        let rows = parse_usage(output).unwrap().windows();
+        let rows = parse_usage(output).unwrap();
         assert_eq!(rows.len(), 2);
         assert!((rows[0].used_percent - 45.58150768280029).abs() < 1e-9);
         assert!((rows[1].used_percent - 74.02366995811462).abs() < 1e-9);
@@ -612,7 +527,7 @@ mod tests {
     fn runs_agy_rarely() {
         let ok = |at_ms| Reading {
             at_ms,
-            result: Ok(Usage { groups: Vec::new() }),
+            result: Ok(Vec::new()),
         };
         assert!(is_due(None, false, 0));
         assert!(!is_due(Some(&ok(0)), false, BACKGROUND_INTERVAL_MS - 1));

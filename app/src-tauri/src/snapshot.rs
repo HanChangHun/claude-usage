@@ -1,7 +1,7 @@
 //! In-memory, machine-readable copy of the quota the widget shows, shared by
-//! the opt-in local API and the CLI. Rows are normalized the same way the
-//! frontend renders them, so an agent sees exactly what the widget shows.
-//! Account emails are deliberately never stored here.
+//! the opt-in local API and the CLI. The page gets the same rows, so an agent
+//! sees what the widget shows. Account emails are deliberately never stored
+//! here.
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -374,7 +374,8 @@ fn non_empty(value: Option<&Value>) -> Option<String> {
         .map(str::to_string)
 }
 
-/// Same labels as `limitLabel()` in `app/src/main.js`.
+/// One entry of the `limits` array. A scoped entry carries the model name
+/// (e.g. "Fable", "Opus"), so new models show up without a code change.
 fn claude_limit(limit: &Value) -> Option<Window> {
     let used = limit.get("percent")?.as_f64().filter(|v| v.is_finite())?;
     let kind = non_empty(limit.get("kind"));

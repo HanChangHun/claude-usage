@@ -35,7 +35,6 @@ static POLL_CHANGED: LazyLock<tokio::sync::Notify> = LazyLock::new(tokio::sync::
 #[derive(Serialize, Clone)]
 struct UsageEvent {
     ts: i64,
-    data: serde_json::Value,
     account: Option<claude::Account>,
     windows: Vec<snapshot::Window>,
     extra_usage: Option<snapshot::ExtraUsage>,
@@ -431,7 +430,6 @@ fn publish(app: &AppHandle, claude::Reading { usage, account }: claude::Reading)
         "usage-update",
         UsageEvent {
             ts,
-            data: usage,
             account,
             windows,
             extra_usage,
