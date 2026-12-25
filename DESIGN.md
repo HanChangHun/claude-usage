@@ -15,13 +15,13 @@ Session (5h), Weekly (all models), and Fable weekly (hidden by the Show Fable
 weekly toggle). Do not inject legacy Opus or
 Sonnet rows. These three plus one compact Codex weekly row must fit at 440x420
 with settings closed. Codex has no redundant section heading above its row.
-Absent windows are unavailable,
-never zero. A failure clears old rows and shows login instructions; retry uses the shared top/tray refresh.
+An absent window has no row,
+never 0%. A failure clears old rows and shows login instructions; retry uses the shared top/tray refresh.
 
 Use existing color tokens and 1rem horizontal padding. Section labels use the
 existing 0.88rem row typography, helper text 0.74rem, status text 0.78rem.
 The Codex row follows the same row spacing with no separate divider, refresh button or success timestamp. Do not introduce a new theme.
-The app remains 440x420, supports 300x320 and scrolls when content exceeds space.
+The app remains 440x420, supports 300x180 and scrolls when content exceeds space.
 Usage and settings share one scroll container beneath the fixed header. Opening
 settings scrolls them into view; no nested scrollbars or squeezed usage pane.
 Use a slim rounded scrollbar with a transparent track and no arrow buttons.
@@ -29,8 +29,15 @@ Reuse the muted text colors for its thumb, with the accent color while dragging.
 Keep native scrolling behavior and the system scrollbar in high-contrast mode.
 Hide the thumb when idle outside the content area. Reveal it on hover and for
 one second after scrolling, keeping the scrollbar width fixed to avoid layout shifts.
-Buttons and toggles remain keyboard accessible;
-status changes use an aria-live region. Respect reduced motion.
+Buttons and toggles remain keyboard accessible. Respect reduced motion.
+`--text-faint` is the quietest text color and keeps a contrast of
+at least 4.5:1 on the background and on cards.
+
+The badge says how old the Claude rows are, or Error or Not signed in until the
+next good reading. The reason is its tooltip. At the default width the two problem
+texts fit and the age is only a dot; at 430px and less the badge is always a dot.
+Failures and Settings messages are `role="status"` elements. A Claude failure that
+repeats at each refresh is announced once, and the age in the badge not at all.
 
 Accepted existing scope: Claude rendering, fonts, update flow and authentication
 remain as implemented. This feature does not redesign the application or add a
@@ -45,7 +52,8 @@ Long emails truncate with an ellipsis; the full address remains available in a
 tooltip and accessible text. No new controls, dividers, or animation are needed.
 Claude identity comes from the widget's claude.ai session and the organization
 whose usage is queried. Codex identity comes from the same CLI app-server process
-as its quota. Refresh identity with usage; clear it on sign-out, errors, or disable.
+as its quota and is read with it; Claude identity is read about once an hour.
+Clear both on sign-out, errors, or disable.
 An unavailable profile must not prevent quota display or imply a guessed plan.
 Emails are rendered as text, kept in memory, and never persisted or logged.
 
@@ -77,7 +85,8 @@ Fable weekly, stay ordinary rows. The layout logic lives in `app/src/rows.js`.
 The Local API toggle sits after the combine toggle and before Start with
 Windows. It reuses the `toggle` and `codex-help` primitives; the helper line is
 an aria-live status that shows the listening URL, or the error in `--crit`.
-Default off, persisted locally. It adds no usage rows, no new controls on the
+Default off, persisted locally; a failed start keeps the choice, so the next
+launch tries again. It adds no usage rows, no new controls on the
 default screen, and no theme changes.
 
 Usage history opens from a quiet three-bar icon at the left of the bottom bar,
@@ -91,7 +100,7 @@ Time labels sit on clock boundaries. A period is a preset or a custom From and
 To pair, also set by dragging across the chart. Never smooth, backfill, join different account
 segments, or count a quota reset as consumption. Exact local timestamps must be
 available through pointer inspection and arrow keys on the focused chart, with
-no separate slider.
+no separate slider. A refresh keeps the reading that is being inspected.
 Every other Codex account with a folder gets its own provider button named after
 its label and its own history (`codex_<id>`), in the same lavender. Antigravity history uses a
 muted teal and its button appears while Show Antigravity usage is on; agy

@@ -4,12 +4,16 @@ Guidance for AI assistants (and humans) working in this repo. Keep it short and 
 
 ## What this is
 
-**Claude Usage** — a Windows desktop widget that shows your live claude.ai quota (Session/Weekly plus per-model weekly limits, rendered dynamically from the API's `limits` array). Tauri 2 + Rust backend + a tiny vanilla-JS frontend, distributed as a signed per-user NSIS installer with an in-app auto-updater. Windows-only (uses system WebView2). End-user docs live in [README.md](README.md); this file is about working on the code.
+**Claude Usage** — a Windows desktop widget that shows your live claude.ai quota (Session/Weekly plus per-model weekly limits, rendered dynamically from the API's `limits` array) and, when switched on in Settings, the limits of Codex and Antigravity. Tauri 2 + Rust backend + a tiny vanilla-JS frontend, distributed as a signed per-user NSIS installer with an in-app auto-updater. Windows-only (uses system WebView2). End-user docs live in [README.md](README.md); this file is about working on the code.
 
 ## Layout
 
 - **`app/`** — the Tauri app; all development happens here.
-  - `app/src/` — frontend: `index.html`, `style.css`, `main.js`. **Plain vanilla JS, no bundler/build step** — `frontendDist` points at this raw folder, so edits show up on reload. The frontend talks to the backend via `window.__TAURI__` globals (`withGlobalTauri: true`).
+  - `app/src/` — frontend. **Plain vanilla JS, no bundler/build step** — `frontendDist` points at this raw folder, so edits show up on reload. The frontend talks to the backend via `window.__TAURI__` globals (`withGlobalTauri: true`).
+    - The widget is `index.html` with `style.css` and `codex.css`. `main.js` shows the Claude rows and the badge, and runs Settings, the update bar and the window buttons. `local-api.js` is the Local API switch.
+    - `rows.js` draws the rows of all three providers and combines the 5h and weekly rows. `provider-view.js` shows the rows or the status line of one Codex account or of Antigravity; `codex.js` (accounts, `codex-accounts.json`) and `antigravity.js` tell it how to read them. `account.js` draws the email and plan in Settings.
+    - The usage history window is `history.html`, `history.css`, `history.js` and `history-data.js` (the calculations).
+    - `settings.js` has the names under which the pages store their choices. Installed copies have these names saved, so do not change them.
   - `app/src-tauri/src/lib.rs` — Rust backend: the quota poll loop (every 1, 2 or 5 minutes, set in Settings through `set_refresh_interval`), the hidden claude.ai webview (cookie host + sign-in surface), the system tray, window creation (incl. `min_inner_size`), and the `#[tauri::command]`s the frontend invokes.
   - `app/src-tauri/src/claude.rs` reads the claude.ai quota with the cookies of that webview: org lookup, status checks, email and plan (`/api/account`, about once an hour). `Session` holds what one read has to know about the last and decides when the sign-in window comes up. The requests are tested against a local server, without Tauri.
   - The main widget defaults to 440×420 and can shrink to 300×180. `app/src/style.css` tightens controls and quota rows below 261px high; extra rows and settings stay inside the scrollable content area.
@@ -21,8 +25,8 @@ Guidance for AI assistants (and humans) working in this repo. Keep it short and 
   - `app/src-tauri/src/antigravity.rs` reads Antigravity quota only by running the unmodified `agy --print /usage --output-format json` (headless CLI, permitted by section 6 of the Antigravity Additional Terms since 2026-12-01). Never read agy's OAuth tokens or call Google's internal APIs (`cloudcode-pa` and similar); both remain prohibited. The command caches the last reading: background polls run agy at most every 5 minutes and stop after a sign-in error, manual refreshes at most every 30 seconds, and a `/usage` answer with a model turn stops agy until restart.
   - `app/src-tauri/tauri.conf.json` — Tauri config, including the updater endpoint + **public** signing key.
   - `app/src-tauri/capabilities/` — the permission allowlists for the main window (`default.json`) and the history window (`history.json`, empty). The app's own commands need no entry there. Tauri refuses them to the claude.ai page, but only from 2.11.1 on.
-- **`index.html` (repo root) + `assets/`** — the marketing/landing page. **Not** the app UI — don't confuse it with `app/src/index.html`.
-- **`docs/`** — translated READMEs (ko, zh-CN).
+- **`index.html` (repo root) + `assets/`** — the landing page, with the web mini version: a script that visitors run on claude.ai and that hands their limits to this page. **Not** the app UI — don't confuse it with `app/src/index.html`.
+- **`docs/`** — translated READMEs (ko, zh-CN). They match `README.md` line by line, so change all three together.
 
 ## Dev
 
@@ -33,7 +37,7 @@ npm run tauri dev      # run locally
 npm run tauri build    # release installer -> src-tauri/target/release/bundle/nsis/
 ```
 
-Unit tests: `npm test` in `app/` for the page code (`scripts/*.test.mjs`) and `cargo test --lib` in `app/src-tauri/`. `scripts/verify-widget-ui.mjs` and `scripts/verify-history-ui.mjs` drive the two windows in headless Chromium with a mocked backend. They need an existing Playwright installation (`PLAYWRIGHT_MODULE`) and Chromium (`CHROMIUM_PATH`) and install nothing.
+Unit tests: `npm test` in `app/` for the page code (`scripts/*.test.mjs`) and `cargo test --lib` in `app/src-tauri/`. `scripts/verify-widget-ui.mjs` and `scripts/verify-history-ui.mjs` drive the two windows in headless Chromium with a mocked backend, and `scripts/verify-landing-page.mjs` checks the landing page with a stand-in for claude.ai. They need an existing Playwright installation (`PLAYWRIGHT_MODULE`) and Chromium (`CHROMIUM_PATH`) and install nothing.
 
 Requires Rust 1.95+, Node 20+, and Visual Studio Build Tools 2022 with the **Desktop development with C++** workload. There is no frontend build — edit `app/src/*` directly.
 
@@ -41,8 +45,7 @@ Quota history lives in `src-tauri/src/history.rs` and `src/history*`. Successful
 polls append one local observation in each five-minute bucket; no additional API
 calls. Daily JSONL files are kept for about 90 days. In-memory identities only
 separate opaque recording segments and are never written to disk. The history
-window has its own capability file and opens from the bottom bar. The 5h and weekly row
-combining and the Fable filter live in `src/rows.js`.
+window has its own capability file and opens from the bottom bar.
 
 The app is single-instance (`tauri-plugin-single-instance`, registered first in the builder): a second launch exits immediately and focuses the running one. Dev and release builds share the same identifier, so quit the installed copy from the tray before `npm run tauri dev`, or the dev build will just focus it and exit. Window size/position persist in `%APPDATA%\io.github.hanchanghun.claude-usage\.window-state.json`; **Reset Window Position** in the tray menu resets the widget. The installer is per-user (`%LOCALAPPDATA%\Claude Usage`, no admin prompt); the updater's temp folders `%TEMP%\Claude Usage-*-updater-*` are swept at launch.
 
