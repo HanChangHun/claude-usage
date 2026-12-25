@@ -35,13 +35,33 @@ const BACKGROUND_INTERVAL_MS: i64 = 5 * 60_000;
 /// A refresh someone asked for still waits this long after the last agy run.
 const MANUAL_INTERVAL_MS: i64 = 30_000;
 
-const SIGN_IN: &str =
-    "Sign in to Antigravity CLI (agy) with your Google account, then use the top refresh button.";
-const MODEL_TURN: &str = "agy answered /usage with a model turn, so the widget stopped running it. Update agy, then restart the widget.";
+/// Why there is no reading. The first two also decide whether agy runs again.
+#[derive(Clone, Debug, PartialEq)]
+enum AgyError {
+    SignIn,
+    ModelTurn,
+    Other(String),
+}
+
+impl std::fmt::Display for AgyError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            AgyError::SignIn => "Sign in to Antigravity CLI (agy) with your Google account, then use the top refresh button.",
+            AgyError::ModelTurn => "agy answered /usage with a model turn, so the widget stopped running it. Update agy, then restart the widget.",
+            AgyError::Other(message) => message,
+        })
+    }
+}
+
+impl<T: Into<String>> From<T> for AgyError {
+    fn from(message: T) -> Self {
+        AgyError::Other(message.into())
+    }
+}
 
 struct Reading {
     at_ms: i64,
-    result: Result<Usage, String>,
+    result: Result<Usage, AgyError>,
 }
 
 #[derive(Serialize, Debug, PartialEq, Clone)]
@@ -214,10 +234,10 @@ fn needs_sign_in(output: &str) -> bool {
             .any(|word| matches!(word, "401" | "403"))
 }
 
-fn classify_failure(stderr: &str) -> String {
+fn classify_failure(stderr: &str) -> AgyError {
     let lower = stderr.to_ascii_lowercase();
     if needs_sign_in(stderr) {
-        return SIGN_IN.into();
+        return AgyError::SignIn;
     }
     if lower.contains("flag provided but not defined") || lower.contains("unknown flag") {
         return "Antigravity CLI returned an unsupported response. Update agy and retry.".into();
@@ -225,7 +245,7 @@ fn classify_failure(stderr: &str) -> String {
     "Antigravity could not read subscription limits. Check your connection and Google login in agy, then retry.".into()
 }
 
-fn parse_usage(stdout: &str) -> Result<Usage, String> {
+fn parse_usage(stdout: &str) -> Result<Usage, AgyError> {
     let trimmed = stdout.trim();
     if trimmed.is_empty() {
         return Err("Antigravity returned no usage data.".into());
@@ -255,7 +275,7 @@ fn parse_usage(stdout: &str) -> Result<Usage, String> {
             .as_deref()
             .is_some_and(|id| !id.is_empty())
     {
-        return Err(MODEL_TURN.into());
+        return Err(AgyError::ModelTurn);
     }
     if parsed.status.as_deref() != Some("SUCCESS") {
         return Err("Antigravity could not read subscription limits. Check your connection and Google login in agy, then retry.".into());
@@ -331,7 +351,7 @@ fn is_due(last: Option<&Reading>, manual: bool, now_ms: i64) -> bool {
     if manual {
         return elapsed >= MANUAL_INTERVAL_MS;
     }
-    if last.result.as_ref().is_err_and(|e| e == SIGN_IN) {
+    if last.result == Err(AgyError::SignIn) {
         return false;
     }
     elapsed >= BACKGROUND_INTERVAL_MS
@@ -345,12 +365,12 @@ pub async fn read_antigravity_usage(manual: bool) -> Result<Usage, String> {
         .map_err(|_| "An Antigravity refresh is already running.".to_string())?;
     let result = read_usage(&mut last, manual).await;
     snapshot::mark_answered(Provider::Antigravity, crate::now_ms());
-    result
+    result.map_err(|e| e.to_string())
 }
 
-async fn read_usage(last: &mut Option<Reading>, manual: bool) -> Result<Usage, String> {
+async fn read_usage(last: &mut Option<Reading>, manual: bool) -> Result<Usage, AgyError> {
     if STOPPED.load(Ordering::SeqCst) {
-        return Err(MODEL_TURN.into());
+        return Err(AgyError::ModelTurn);
     }
     if let Some(reading) = last.as_ref() {
         if !is_due(Some(reading), manual, crate::now_ms()) {
@@ -361,7 +381,7 @@ async fn read_usage(last: &mut Option<Reading>, manual: bool) -> Result<Usage, S
         }
     }
     let result = query().await;
-    if result.as_ref().is_err_and(|e| e == MODEL_TURN) {
+    if result == Err(AgyError::ModelTurn) {
         STOPPED.store(true, Ordering::SeqCst);
     }
     let reading = Reading {
@@ -387,7 +407,7 @@ fn record_history(reading: &Reading) {
                 reading.at_ms,
             );
         }
-        Err(message) if message == SIGN_IN => {
+        Err(AgyError::SignIn) => {
             LOGIN_EPOCH.fetch_add(1, Ordering::SeqCst);
         }
         _ => {}
@@ -403,23 +423,22 @@ fn record(reading: &Reading) {
             None,
             reading.at_ms,
         ),
-        Err(message) => {
-            let status = if message == SIGN_IN {
-                Status::LoggedOut
-            } else {
-                Status::Error
+        Err(error) => {
+            let status = match error {
+                AgyError::SignIn => Status::LoggedOut,
+                _ => Status::Error,
             };
             snapshot::record_failure(
                 Provider::Antigravity,
                 status,
-                message.clone(),
+                error.to_string(),
                 reading.at_ms,
             )
         }
     }
 }
 
-async fn query() -> Result<Usage, String> {
+async fn query() -> Result<Usage, AgyError> {
     let mut command = Command::new(executable()?);
     command
         .args(["--print", "/usage", "--output-format", "json"])
@@ -455,12 +474,12 @@ async fn query() -> Result<Usage, String> {
             .contains("authentication required");
         if !status.success() {
             return Err(if signed_out {
-                SIGN_IN.into()
+                AgyError::SignIn
             } else {
                 classify_failure(&stderr_text)
             });
         }
-        parse_usage(&stdout_text).map_err(|e| if signed_out { SIGN_IN.into() } else { e })
+        parse_usage(&stdout_text).map_err(|e| if signed_out { AgyError::SignIn } else { e })
     })
     .await;
     let _ = child.kill().await;
@@ -571,10 +590,10 @@ mod tests {
     #[test]
     fn stops_when_usage_runs_a_model_turn() {
         let turn = SAMPLE_JSON.replace("\"num_turns\": 0", "\"num_turns\": 1");
-        assert_eq!(parse_usage(&turn).unwrap_err(), MODEL_TURN);
+        assert_eq!(parse_usage(&turn), Err(AgyError::ModelTurn));
         let conversation =
             SAMPLE_JSON.replace("\"conversation_id\": \"\"", "\"conversation_id\": \"abc\"");
-        assert_eq!(parse_usage(&conversation).unwrap_err(), MODEL_TURN);
+        assert_eq!(parse_usage(&conversation), Err(AgyError::ModelTurn));
     }
 
     #[test]
@@ -590,7 +609,7 @@ mod tests {
         assert!(is_due(Some(&ok(0)), true, MANUAL_INTERVAL_MS));
         let signed_out = Reading {
             at_ms: 0,
-            result: Err(SIGN_IN.into()),
+            result: Err(AgyError::SignIn),
         };
         assert!(!is_due(Some(&signed_out), false, 24 * 3_600_000));
         assert!(is_due(Some(&signed_out), true, MANUAL_INTERVAL_MS));
@@ -610,24 +629,19 @@ mod tests {
 
     #[test]
     fn classifies_auth_and_flag_errors() {
-        assert_eq!(
-            classify_failure("401 Unauthorized: please sign in"),
-            SIGN_IN
-        );
-        assert_eq!(
-            classify_failure("Authentication required. Please visit the URL"),
-            SIGN_IN
-        );
         assert!(
             classify_failure("flag provided but not defined: -output-format")
+                .to_string()
                 .contains("Update agy")
         );
         for text in [
+            "401 Unauthorized: please sign in",
+            "Authentication required. Please visit the URL",
             "You are not logged in",
             "HTTP 403: Forbidden",
             "oauth2: \"invalid_grant\" \"Token has been expired or revoked.\"",
         ] {
-            assert_eq!(classify_failure(text), SIGN_IN, "{text}");
+            assert_eq!(classify_failure(text), AgyError::SignIn, "{text}");
         }
         // A number inside another word and general help are no missing login.
         for text in [
@@ -637,7 +651,9 @@ mod tests {
             "usage: agy [login|logout], see the help on credentials and OAuth",
         ] {
             assert!(
-                classify_failure(text).contains("could not read subscription limits"),
+                classify_failure(text)
+                    .to_string()
+                    .contains("could not read subscription limits"),
                 "{text}"
             );
         }
