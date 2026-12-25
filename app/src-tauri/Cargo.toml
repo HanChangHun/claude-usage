@@ -13,7 +13,9 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = ["tray-icon"] }
+# From 2.11.1 on a remote page cannot call app commands. The sign-in window
+# shows claude.ai.
+tauri = { version = "2.11.1", features = ["tray-icon"] }
 tauri-plugin-single-instance = "2"
 tauri-plugin-autostart = "2"
 # Releases are plain .exe installers, so the updater needs no zip support.
