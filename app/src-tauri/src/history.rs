@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
     fs::{self, OpenOptions},
-    io::{BufRead, BufReader, Write},
+    io::Write,
     path::PathBuf,
     sync::{Mutex, OnceLock},
 };
@@ -136,17 +136,17 @@ impl History {
         let mut samples = Vec::new();
         let mut skipped = 0;
         for day in start.div_euclid(DAY_MS)..=end.div_euclid(DAY_MS) {
-            let file = match fs::File::open(self.directory.join(format!("{day}.jsonl"))) {
-                Ok(file) => file,
+            let bytes = match fs::read(self.directory.join(format!("{day}.jsonl"))) {
+                Ok(bytes) => bytes,
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
                 Err(e) => return Err(format!("Could not read usage history: {e}")),
             };
-            for line in BufReader::new(file).lines() {
-                let line = line.map_err(|e| format!("Could not read usage history: {e}"))?;
-                if line.trim().is_empty() {
+            // Bytes, not text: one damaged byte must only cost its own line.
+            for line in bytes.split(|b| *b == b'\n') {
+                if line.trim_ascii().is_empty() {
                     continue;
                 }
-                match serde_json::from_str::<Sample>(&line) {
+                match serde_json::from_slice::<Sample>(line) {
                     Ok(s) if s.provider == provider && s.ts >= start && s.ts <= end => {
                         samples.push(s)
                     }
@@ -369,11 +369,15 @@ mod tests {
         s.record("claude", Some("org"), &rows(1.0), now - 91 * DAY_MS)
             .unwrap();
         fs::write(s.directory.join("keep.txt"), "unrelated").unwrap();
-        fs::write(s.directory.join("20000.jsonl"), "{partial").unwrap();
+        // A damaged byte and a record cut off by an interrupted write.
+        fs::write(s.directory.join("20000.jsonl"), b"\xff\xfe\r\n{partial").unwrap();
         s.record("claude", Some("org"), &rows(2.0), now).unwrap();
         let view = s.read("claude", now - 90 * DAY_MS, now).unwrap();
         assert_eq!(view.samples.len(), 1);
-        assert!(view.warning.is_some());
+        assert_eq!(
+            view.warning.as_deref(),
+            Some("Skipped 2 unreadable history records.")
+        );
         assert!(!s.directory.join("19909.jsonl").exists());
         assert!(s.directory.join("keep.txt").exists());
         assert!(s.read("../other", now - DAY_MS, now).is_err());
