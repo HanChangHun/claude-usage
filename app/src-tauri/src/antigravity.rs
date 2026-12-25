@@ -35,7 +35,8 @@ const BACKGROUND_INTERVAL_MS: i64 = 5 * 60_000;
 /// A refresh someone asked for still waits this long after the last agy run.
 const MANUAL_INTERVAL_MS: i64 = 30_000;
 
-const SIGN_IN: &str = "Sign in to Antigravity CLI (agy) with your Google account, then use the top refresh button.";
+const SIGN_IN: &str =
+    "Sign in to Antigravity CLI (agy) with your Google account, then use the top refresh button.";
 const MODEL_TURN: &str = "agy answered /usage with a model turn, so the widget stopped running it. Update agy, then restart the widget.";
 
 struct Reading {
@@ -241,7 +242,10 @@ fn parse_usage(stdout: &str) -> Result<Usage, String> {
     // agy 1.1.11+ answers /usage locally. If it ever starts a conversation or
     // a model turn instead, stop: that would spend the user's quota.
     if parsed.num_turns.unwrap_or(0) > 0
-        || parsed.conversation_id.as_deref().is_some_and(|id| !id.is_empty())
+        || parsed
+            .conversation_id
+            .as_deref()
+            .is_some_and(|id| !id.is_empty())
     {
         return Err(MODEL_TURN.into());
     }
@@ -252,9 +256,7 @@ fn parse_usage(stdout: &str) -> Result<Usage, String> {
         "Antigravity returned an unsupported response. Update agy and retry.".to_string()
     })?;
     if command.name.as_deref() != Some("usage") {
-        return Err(
-            "Antigravity returned an unsupported response. Update agy and retry.".into(),
-        );
+        return Err("Antigravity returned an unsupported response. Update agy and retry.".into());
     }
     let data = command
         .data
@@ -363,7 +365,12 @@ fn record_history(reading: &Reading) {
     match &reading.result {
         Ok(usage) if snapshot::current()[2].status != Status::Disabled => {
             let identity = format!("agy-{}", LOGIN_EPOCH.load(Ordering::SeqCst));
-            crate::history::record("antigravity", Some(&identity), &usage.windows(), reading.at_ms);
+            crate::history::record(
+                "antigravity",
+                Some(&identity),
+                &usage.windows(),
+                reading.at_ms,
+            );
         }
         Err(message) if message == SIGN_IN => {
             LOGIN_EPOCH.fetch_add(1, Ordering::SeqCst);
@@ -374,16 +381,25 @@ fn record_history(reading: &Reading) {
 
 fn record(reading: &Reading) {
     match &reading.result {
-        Ok(usage) => {
-            snapshot::record_ok(Provider::Antigravity, usage.windows(), None, None, reading.at_ms)
-        }
+        Ok(usage) => snapshot::record_ok(
+            Provider::Antigravity,
+            usage.windows(),
+            None,
+            None,
+            reading.at_ms,
+        ),
         Err(message) => {
             let status = if message == SIGN_IN {
                 Status::LoggedOut
             } else {
                 Status::Error
             };
-            snapshot::record_failure(Provider::Antigravity, status, message.clone(), reading.at_ms)
+            snapshot::record_failure(
+                Provider::Antigravity,
+                status,
+                message.clone(),
+                reading.at_ms,
+            )
         }
     }
 }
@@ -433,7 +449,9 @@ async fn query() -> Result<Usage, String> {
     })
     .await;
     let _ = child.kill().await;
-    result.map_err(|_| "Antigravity refresh timed out. Check your connection and retry.".to_string())?
+    result.map_err(|_| {
+        "Antigravity refresh timed out. Check your connection and retry.".to_string()
+    })?
 }
 
 #[cfg(test)]
@@ -490,7 +508,10 @@ mod tests {
         assert_eq!(usage.groups.len(), 2);
         assert_eq!(usage.groups[0].name, "Gemini Models");
         assert_eq!(usage.groups[0].buckets.len(), 2);
-        assert_eq!(usage.groups[0].buckets[0].id.as_deref(), Some("gemini-weekly"));
+        assert_eq!(
+            usage.groups[0].buckets[0].id.as_deref(),
+            Some("gemini-weekly")
+        );
         assert_eq!(usage.groups[0].buckets[0].window.as_deref(), Some("weekly"));
         assert!((usage.groups[0].buckets[0].remaining_fraction - 0.9524).abs() < 1e-9);
         assert_eq!(
@@ -574,13 +595,18 @@ mod tests {
 
     #[test]
     fn classifies_auth_and_flag_errors() {
-        assert_eq!(classify_failure("401 Unauthorized: please sign in"), SIGN_IN);
+        assert_eq!(
+            classify_failure("401 Unauthorized: please sign in"),
+            SIGN_IN
+        );
         assert_eq!(
             classify_failure("Authentication required. Please visit the URL"),
             SIGN_IN
         );
-        assert!(classify_failure("flag provided but not defined: -output-format")
-            .contains("Update agy"));
+        assert!(
+            classify_failure("flag provided but not defined: -output-format")
+                .contains("Update agy")
+        );
         assert!(classify_failure("connection reset by peer")
             .contains("could not read subscription limits"));
     }

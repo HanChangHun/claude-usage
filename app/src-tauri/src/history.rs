@@ -282,7 +282,9 @@ mod tests {
                 now + 2 * INTERVAL_MS,
             )
             .unwrap();
-        let view = restarted.read("codex", now - DAY_MS, now + 2 * INTERVAL_MS).unwrap();
+        let view = restarted
+            .read("codex", now - DAY_MS, now + 2 * INTERVAL_MS)
+            .unwrap();
         assert_eq!(view.samples.len(), 3);
         assert_eq!(view.samples[0].segment, view.samples[1].segment);
         assert_ne!(view.samples[1].segment, view.samples[2].segment);
@@ -302,42 +304,63 @@ mod tests {
         s.record("codex", None, &rows(12.0), now + 2 * INTERVAL_MS)
             .unwrap();
         s.record("claude", Some("org"), &[], now).unwrap();
-        let view = s.read("codex", now - DAY_MS, now + 2 * INTERVAL_MS).unwrap();
+        let view = s
+            .read("codex", now - DAY_MS, now + 2 * INTERVAL_MS)
+            .unwrap();
         assert_eq!(view.samples.len(), 4);
         assert!(view
             .samples
             .windows(2)
             .all(|pair| pair[0].segment != pair[1].segment));
-        assert!(s.read("claude", now - DAY_MS, now).unwrap().samples.is_empty());
+        assert!(s
+            .read("claude", now - DAY_MS, now)
+            .unwrap()
+            .samples
+            .is_empty());
         fs::remove_dir_all(s.directory).unwrap();
     }
     #[test]
     fn team_account_keeps_its_own_history() {
         let mut s = store();
         let now = 20_000 * DAY_MS;
-        s.record("codex", Some("personal"), &rows(10.0), now).unwrap();
+        s.record("codex", Some("personal"), &rows(10.0), now)
+            .unwrap();
         s.record("codex_team", Some("team"), &rows(50.0), now + 1000)
             .unwrap();
         s.record("codex", Some("personal"), &rows(11.0), now + INTERVAL_MS)
             .unwrap();
         let personal = s.read("codex", now - DAY_MS, now + INTERVAL_MS).unwrap();
-        let team = s.read("codex_team", now - DAY_MS, now + INTERVAL_MS).unwrap();
+        let team = s
+            .read("codex_team", now - DAY_MS, now + INTERVAL_MS)
+            .unwrap();
         assert_eq!(personal.samples.len(), 2);
         assert_eq!(personal.samples[0].segment, personal.samples[1].segment);
         assert_eq!(team.samples.len(), 1);
         assert_eq!(team.samples[0].windows[0].used_percent, 50.0);
-        assert!(s.read("antigravity", now - DAY_MS, now).unwrap().samples.is_empty());
+        assert!(s
+            .read("antigravity", now - DAY_MS, now)
+            .unwrap()
+            .samples
+            .is_empty());
         fs::remove_dir_all(s.directory).unwrap();
     }
     #[test]
     fn each_codex_account_id_names_one_history() {
-        assert_eq!(codex_account_provider("team").as_deref(), Some("codex_team"));
-        assert_eq!(codex_account_provider("mio2k3x").as_deref(), Some("codex_mio2k3x"));
+        assert_eq!(
+            codex_account_provider("team").as_deref(),
+            Some("codex_team")
+        );
+        assert_eq!(
+            codex_account_provider("mio2k3x").as_deref(),
+            Some("codex_mio2k3x")
+        );
         for id in ["", "Team", "a_b", "../x", "abcdefghijklmnopq"] {
             assert_eq!(codex_account_provider(id), None, "{id}");
         }
         assert!(known_provider("codex_team") && known_provider("codex_f1x2"));
-        assert!(!known_provider("codex_") && !known_provider("codex_Team") && !known_provider("gemini"));
+        assert!(
+            !known_provider("codex_") && !known_provider("codex_Team") && !known_provider("gemini")
+        );
     }
     #[test]
     fn retention_and_partial_records_preserve_valid_history() {
