@@ -171,10 +171,15 @@ try {
   assert.match(await page.locator('#codexConfigNote').textContent(), /is not valid JSON/);
   assert.equal((await rows('codexSection')).length, 4);
 
-  // A failed read keeps the rows, a new one ends it.
+  // A failed read keeps the rows but takes the account away. It stays visible
+  // when a display switch draws the rows again, and a new reading ends it.
   await emit('status', { state: 'error', message: 'HTTP 503' });
+  await click('fableToggle');
+  await click('fableToggle');
   assert.deepEqual([await badge(), await rows('widget')], [['error', 'Error'], claudeRows]);
   await emit('status', { state: 'logged_out', message: 'Sign in to claude.ai' });
+  await click('fableToggle');
+  await click('fableToggle');
   assert.equal((await badge())[1], 'Not signed in');
   assert.equal(await page.locator('#claudeAccount').textContent(), '');
   await click('signinBarBtn');

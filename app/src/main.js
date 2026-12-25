@@ -147,10 +147,8 @@ function redrawLimits() {
 
 const CLAUDE_WINDOWS = { session: 'session', weekly_all: 'weekly', five_hour: 'session', seven_day: 'weekly' };
 
-function renderWidget(payload) {
-  const { data, ts } = payload;
+function renderWidget({ data }) {
   const widget = $('widget');
-  $('claudeAccount').innerHTML = renderAccount(payload.account, 'Claude');
   const items = [];
   if (Array.isArray(data.limits) && data.limits.length > 0) {
     const showFable = readFlag(SHOW_FABLE_KEY, true);
@@ -178,9 +176,13 @@ function renderWidget(payload) {
   } else {
     widget.innerHTML = rows.join('') + extra;
   }
-  $('updatedText').textContent = fmtUpdated(ts);
-  $('updatedBadge').dataset.state = isStale(ts) ? 'stale' : 'fresh';
-  $('refreshBtn').disabled = false;
+}
+
+// 'Error' and 'Not signed in' stay until the next good reading.
+function showUpdated() {
+  if (!lastPayload || statusState) return;
+  $('updatedText').textContent = fmtUpdated(lastPayload.ts);
+  $('updatedBadge').dataset.state = isStale(lastPayload.ts) ? 'stale' : 'fresh';
 }
 
 function pulseLive() {
@@ -195,11 +197,7 @@ function tickCountdowns() {
     const t = Number(el.dataset.reset);
     if (Number.isFinite(t)) el.textContent = fmtUntil(t);
   });
-  // Don't clobber an 'Error' / 'Not signed in' badge with 'Updated Xm ago'.
-  if (lastPayload && statusState !== 'error' && statusState !== 'logged_out') {
-    $('updatedText').textContent = fmtUpdated(lastPayload.ts);
-    $('updatedBadge').dataset.state = isStale(lastPayload.ts) ? 'stale' : 'fresh';
-  }
+  showUpdated();
 }
 
 function applyStatus(status) {
@@ -317,6 +315,8 @@ event.listen('usage-update', (e) => {
   lastPayload = e.payload;
   statusState = null;
   renderWidget(lastPayload);
+  $('claudeAccount').innerHTML = renderAccount(lastPayload.account, 'Claude');
+  showUpdated();
   $('signinBar').classList.add('hidden');
   pulseLive();
   endRefreshSpin();
