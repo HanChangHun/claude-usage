@@ -7,7 +7,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
     collections::BTreeMap,
-    sync::{Mutex, OnceLock},
+    sync::{
+        atomic::{AtomicI64, Ordering},
+        Mutex, OnceLock,
+    },
 };
 use time::{format_description::well_known::Rfc3339, OffsetDateTime};
 
@@ -169,6 +172,23 @@ pub fn current() -> [ProviderState; 3] {
         Ok(all) => all.clone(),
         Err(poisoned) => poisoned.into_inner().clone(),
     }
+}
+
+pub fn state(provider: Provider) -> ProviderState {
+    current()[provider.index()].clone()
+}
+
+/// When each provider last answered a refresh: with new rows, a reading used
+/// again, or an error. `checked_at_ms` cannot tell, because a reading that is
+/// used again keeps its own time.
+static ANSWERED_MS: [AtomicI64; 3] = [const { AtomicI64::new(0) }; 3];
+
+pub fn mark_answered(provider: Provider, now_ms: i64) {
+    ANSWERED_MS[provider.index()].store(now_ms, Ordering::SeqCst);
+}
+
+pub fn answered_since(provider: Provider, ms: i64) -> bool {
+    ANSWERED_MS[provider.index()].load(Ordering::SeqCst) >= ms
 }
 
 pub fn record_ok(

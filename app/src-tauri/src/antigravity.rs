@@ -331,12 +331,19 @@ fn is_due(last: Option<&Reading>, manual: bool, now_ms: i64) -> bool {
 
 #[tauri::command]
 pub async fn read_antigravity_usage(manual: bool) -> Result<Usage, String> {
-    if STOPPED.load(Ordering::SeqCst) {
-        return Err(MODEL_TURN.into());
-    }
+    // The refresh that is already running also answers for this one.
     let mut last = QUERY
         .try_lock()
         .map_err(|_| "An Antigravity refresh is already running.".to_string())?;
+    let result = read_usage(&mut last, manual).await;
+    snapshot::mark_answered(Provider::Antigravity, crate::now_ms());
+    result
+}
+
+async fn read_usage(last: &mut Option<Reading>, manual: bool) -> Result<Usage, String> {
+    if STOPPED.load(Ordering::SeqCst) {
+        return Err(MODEL_TURN.into());
+    }
     if let Some(reading) = last.as_ref() {
         if !is_due(Some(reading), manual, crate::now_ms()) {
             // Re-record with the original time, so a toggle switched back on

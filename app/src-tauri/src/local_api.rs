@@ -333,6 +333,15 @@ pub fn parse_options(query: &[(String, String)]) -> Result<(Options, bool), Stri
     Ok((opts, refresh))
 }
 
+/// Whether a tracked provider has not answered a refresh that began at `started`.
+fn waiting(started: i64) -> bool {
+    [Provider::Codex, Provider::Antigravity]
+        .into_iter()
+        .any(|p| {
+            snapshot::state(p).status != Status::Disabled && !snapshot::answered_since(p, started)
+        })
+}
+
 /// Ask every tracked provider for fresh numbers and wait (bounded) for the
 /// answers. Rate-limited so a chatty client can't hammer claude.ai.
 async fn refresh(app: &AppHandle) {
@@ -350,14 +359,7 @@ async fn refresh(app: &AppHandle) {
     // reading younger than 30 seconds instead of running agy again.
     crate::fetch_usage(app, false).await;
     let deadline = tokio::time::Instant::now() + REFRESH_WAIT;
-    while tokio::time::Instant::now() < deadline {
-        let waiting = snapshot::current()
-            .iter()
-            .skip(1)
-            .any(|s| s.status != Status::Disabled && s.checked_at_ms.unwrap_or(0) < started);
-        if !waiting {
-            break;
-        }
+    while waiting(started) && tokio::time::Instant::now() < deadline {
         tokio::time::sleep(Duration::from_millis(250)).await;
     }
 }
@@ -474,6 +476,22 @@ mod tests {
         assert!(check(&typed, 47615).is_ok());
         let post = req("POST /v1/usage HTTP/1.1\r\nHost: 127.0.0.1:47615");
         assert_eq!(check(&post, 47615).unwrap_err().0, 405);
+    }
+
+    #[test]
+    fn refresh_waits_for_an_answer_not_for_a_new_reading() {
+        // Program-wide state: no other test may switch a provider on.
+        let agy = Provider::Antigravity;
+        assert!(!waiting(1_000), "nothing is switched on");
+        snapshot::set_tracked(agy, true);
+        assert!(waiting(1_000));
+        // agy ran a moment ago: its reading is used again with its old time.
+        snapshot::record_failure(agy, Status::Error, "no answer".into(), 400);
+        snapshot::mark_answered(agy, 1_200);
+        assert!(!waiting(1_000));
+        assert!(waiting(1_300));
+        snapshot::set_tracked(agy, false);
+        assert!(!waiting(1_300));
     }
 
     #[test]

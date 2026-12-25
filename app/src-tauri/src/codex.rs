@@ -1,4 +1,4 @@
-use crate::snapshot::{self, Status};
+use crate::snapshot::{self, Provider, Status};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::{collections::BTreeMap, path::PathBuf, process::Stdio, time::Duration};
 use tokio::{
@@ -406,6 +406,19 @@ pub async fn read_codex_usage(
     primary: bool,
     id: Option<String>,
 ) -> Result<Usage, String> {
+    let result = read_usage(&app, home, primary, id).await;
+    if primary {
+        snapshot::mark_answered(Provider::Codex, crate::now_ms());
+    }
+    result
+}
+
+async fn read_usage(
+    app: &tauri::AppHandle,
+    home: Option<String>,
+    primary: bool,
+    id: Option<String>,
+) -> Result<Usage, String> {
     let raw_home = home.as_deref().unwrap_or("").trim().to_string();
     let account_id = if primary {
         "personal".to_string()
@@ -414,10 +427,10 @@ pub async fn read_codex_usage(
             .filter(|s| valid_id(s) && s != "personal")
             .ok_or("Invalid Codex account ID.")?
     };
-    sync_snapshot(&app);
+    sync_snapshot(app);
     let ticket = snapshot::codex_ticket(&account_id, &raw_home);
     let _guard = QUERY.lock().await;
-    sync_snapshot(&app);
+    sync_snapshot(app);
     if ticket.is_none() || snapshot::codex_ticket(&account_id, &raw_home) != ticket {
         return Err(
             "Codex account is disabled, changed, or signed out. Check its configured login.".into(),
@@ -428,7 +441,7 @@ pub async fn read_codex_usage(
         Err(error) => Err(error),
     };
     let now = crate::now_ms();
-    sync_snapshot(&app);
+    sync_snapshot(app);
     let status = match &result {
         Ok(usage) if usage.account.is_none() => Status::LoggedOut,
         Ok(_) => Status::Ok,
