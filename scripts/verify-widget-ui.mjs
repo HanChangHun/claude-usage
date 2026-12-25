@@ -20,8 +20,9 @@ function setup() {
   window.config = '{"enabled":false,"others":[{"id":"team","label":"Codex <b>Team","home":"~\\\\.codex-team"}]}';
   Object.assign(window.replies, {
     read_codex_config: () => ({ path: 'C:\\codex-accounts.json', text: window.config }),
-    write_codex_config: ({ text }) => { window.config = text; },
-    read_codex_usage: ({ id }) => ask(id ?? 'personal'),
+    write_codex_config: ({ text }) => new Promise(resolve => setTimeout(() => { window.config = text; resolve(); }, 5)),
+    // The backend asks for an account only if the saved file enables it.
+    read_codex_usage: ({ id }) => (/"enabled": ?false/.test(window.config) ? Promise.reject('Disabled') : ask(id ?? 'personal')),
     read_antigravity_usage: () => ask('agy'),
     set_local_api: ({ enabled }) => {
       if (localStorage.getItem('port-taken')) throw 'Could not listen on 127.0.0.1:47615';

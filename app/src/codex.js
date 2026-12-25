@@ -222,9 +222,7 @@ export async function initCodex() {
     bindGroup(group, id);
     group.querySelector('[data-action="remove"]').addEventListener('click', () => {
       accounts = { ...accounts, others: accounts.others.filter(other => other.id !== id) };
-      void save();
-      build();
-      refresh();
+      void apply();
       get('codexAdd').focus();
     });
     return group;
@@ -303,6 +301,14 @@ export async function initCodex() {
     for (const view of views) void view.refresh();
   }
 
+  // Shows and saves changed settings. The backend looks the accounts up in the
+  // saved file, so usage is asked for once that is written.
+  async function apply() {
+    build();
+    await save();
+    refresh();
+  }
+
   // Every refresh first picks up edits made to codex-accounts.json.
   async function sync() {
     if (await loadConfig()) build();
@@ -323,9 +329,7 @@ export async function initCodex() {
     accounts = key === 'personal'
       ? { ...accounts, personal: next }
       : { ...accounts, others: accounts.others.map(other => (other.id === key ? { id: key, ...next } : other)) };
-    void save();
-    build();
-    refresh();
+    void apply();
   }
 
   function bindGroup(group, key) {
@@ -352,9 +356,7 @@ export async function initCodex() {
   build();
   toggle.addEventListener('change', () => {
     setEnabled(toggle.checked);
-    void save();
-    build();
-    refresh();
+    void apply();
   });
 
   // A new account starts off; it is queried once its folder is set.
