@@ -5,21 +5,12 @@
   "windows": ["main"],
   "permissions": [
     "core:default",
-    "core:event:default",
-    "core:window:default",
     "core:window:allow-start-dragging",
     "core:window:allow-minimize",
     "core:window:allow-close",
     "core:window:allow-set-always-on-top",
-    "core:webview:default",
     "updater:default",
-    "updater:allow-check",
-    "updater:allow-download",
-    "updater:allow-install",
-    "updater:allow-download-and-install",
     "dialog:default",
-    "dialog:allow-confirm",
-    "process:default",
-    "process:allow-restart"
+    "process:default"
   ]
 }

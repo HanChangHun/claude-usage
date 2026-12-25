@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "history",
-  "description": "Read-only usage history window",
+  "description": "Usage history window. It only calls commands of this app, which need no permission",
   "windows": ["history"],
-  "permissions": ["core:default"]
+  "permissions": []
 }
