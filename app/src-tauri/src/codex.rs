@@ -143,12 +143,14 @@ fn binding(id: String, home: String, enabled: bool) -> snapshot::CodexBinding {
             .map(PathBuf::from)
             .or_else(|| std::env::var_os("USERPROFILE").map(|p| PathBuf::from(p).join(".codex")))
     });
-    let metadata = path
-        .as_ref()
-        .and_then(|p| std::fs::metadata(p.join("auth.json")).ok());
+    // Codex can keep a login in the Windows credential store instead of
+    // auth.json, so without that file Codex itself has to answer. Only a
+    // missing home folder is certain to have no login.
+    let folder = path.as_ref().filter(|p| p.is_dir());
+    let metadata = folder.and_then(|p| std::fs::metadata(p.join("auth.json")).ok());
     let initial = if !tracked {
         Status::Disabled
-    } else if metadata.is_none() {
+    } else if folder.is_none() {
         Status::LoggedOut
     } else {
         Status::Pending
@@ -433,7 +435,7 @@ async fn read_usage(
     sync_snapshot(app);
     if ticket.is_none() || snapshot::codex_ticket(&account_id, &raw_home) != ticket {
         return Err(
-            "Codex account is disabled, changed, or signed out. Check its configured login.".into(),
+            "Codex account is disabled or changed, or its home folder does not exist. Check the Codex settings.".into(),
         );
     }
     let result = match resolve_home(home) {
@@ -508,10 +510,18 @@ async fn query(home: Option<PathBuf>) -> Result<Usage, String> {
             "{\"method\":\"initialized\"}\n{\"id\":2,\"method\":\"account/read\",\"params\":{\"refreshToken\":false}}\n",
         )
         .await?;
-        let account = receive::<AccountReply>(&mut output, 2)
-            .await
-            .ok()
-            .and_then(|reply| reply.account);
+        let account = match receive::<AccountReply>(&mut output, 2).await {
+            // Signed out: asking for the limits would only return an error code.
+            Ok(AccountReply { account: None }) => {
+                return Ok(Usage {
+                    account: None,
+                    rate_limits: None,
+                    rate_limits_by_limit_id: None,
+                });
+            }
+            Ok(reply) => reply.account,
+            Err(_) => None,
+        };
         send(
             &mut input,
             "{\"id\":3,\"method\":\"account/rateLimits/read\"}\n",
@@ -602,6 +612,14 @@ mod tests {
             binding("personal".into(), String::new(), false).initial,
             Status::Disabled
         );
+    }
+
+    #[test]
+    fn home_folder_without_auth_file_is_asked() {
+        let folder = env!("CARGO_MANIFEST_DIR");
+        let first = binding("team".into(), folder.into(), true);
+        assert_eq!(first.initial, Status::Pending);
+        assert!(first == binding("team".into(), folder.into(), true));
     }
 
     #[test]
