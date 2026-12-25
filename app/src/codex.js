@@ -359,12 +359,13 @@ export async function initCodex() {
     void apply();
   });
 
-  // A new account starts off; it is queried once its folder is set.
+  // A new account starts off and leaves the rows alone; it is queried once its
+  // folder is set.
   get('codexAdd').addEventListener('click', () => {
     const id = newAccountId(accounts.others);
     accounts = { ...accounts, others: [...accounts.others, { id, ...cleanSlot({}, otherLabel(accounts.others.length)) }] };
     void save();
-    build();
+    fillInputs();
     // Typing replaces the default name right away.
     const label = slotGroup(id)?.querySelector('[data-field="label"]');
     label?.focus();

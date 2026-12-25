@@ -169,6 +169,22 @@ try {
   await answer('agy', agy(10));
   assert.deepEqual([await rows('codexSection'), await rows('antigravitySection')], [codexRows, agyRows]);
 
+  // Settings: another account changes nothing until it has a folder.
+  await click('codexAdd');
+  assert.deepEqual(await rows('codexSection'), codexRows);
+  const added = page.locator('#codexOthers .codex-slot').last();
+  assert.equal(await added.locator('[data-field="label"]').inputValue(), 'Codex 3');
+  await added.locator('[data-field="home"]').evaluate(input => { input.value = ' D:\\third '; input.dispatchEvent(new Event('change')); });
+  await settle();
+  assert.deepEqual(await problems('codexSection'), ['Connecting to Codex…', 'Connecting to Codex <b>Team…', 'Connecting to Codex 3…']);
+  assert.deepEqual(JSON.parse(await page.evaluate(() => window.config)).others.map(({ label, home }) => [label, home]),
+    [['Codex <b>Team', '~\\.codex-team'], ['Codex 3', 'D:\\third']]);
+  await added.locator('[data-action="remove"]').evaluate(button => button.click());
+  await settle();
+  for (const used of [1, 17]) await answer('personal', codex(used));
+  for (const used of [2, 40]) await answer('team', codex(used));
+  assert.deepEqual(await rows('codexSection'), codexRows);
+
   // codex-accounts.json edited by hand, then broken.
   await page.evaluate(() => { window.config = '{"others":[{"id":"lab","label":"Lab","home":"D:\\\\lab"}]}'; });
   await emit('codex-refresh');
