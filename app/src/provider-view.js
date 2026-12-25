@@ -16,7 +16,6 @@ export class ProviderView {
     this.#status.className = 'codex-status';
     this.#status.setAttribute('role', 'status');
     const block = document.createElement('div');
-    block.className = 'codex-account';
     block.append(this.#rows, this.#status);
     section.append(block);
   }
