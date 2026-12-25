@@ -2,872 +2,259 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#1F1E1C">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <title>Claude Usage — desktop quota widget</title>
-  <meta name="description" content="A small Windows desktop widget showing your live Claude.ai quota — session, weekly, and per-model weekly limits. Auto-refreshes every 60s in the system tray, auto-updates itself.">
+  <title>Claude Usage: Windows widget for Claude, Codex and Antigravity limits</title>
+  <meta name="description" content="A small Windows widget that shows how much of your Claude limits you have used and when they reset. Codex and Antigravity limits can be switched on in Settings.">
+  <link rel="canonical" href="https://hanchanghun.github.io/claude-usage/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Claude Usage">
+  <meta property="og:description" content="A small Windows widget that shows how much of your Claude limits you have used and when they reset.">
+  <meta property="og:url" content="https://hanchanghun.github.io/claude-usage/">
+  <meta property="og:image" content="https://hanchanghun.github.io/claude-usage/assets/screenshot-desktop.png">
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg?v=4">
   <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png?v=4">
-  <link rel="icon" type="image/png" sizes="16x16" href="assets/favicon-16.png?v=4">
-  <link rel="icon" type="image/png" sizes="48x48" href="assets/favicon-48.png?v=4">
-  <link rel="icon" type="image/png" sizes="192x192" href="assets/favicon-192.png?v=4">
-  <link rel="icon" type="image/png" sizes="512x512" href="assets/favicon-512.png?v=4">
-  <link rel="shortcut icon" href="assets/favicon.ico?v=4">
-  <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png?v=4">
-  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png?v=4">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500&family=Inter:wght@400;600&display=swap" rel="stylesheet">
   <style>
     :root {
-      --bg:          #1F1E1C;
-      --bg-warm:     #2B2825;
-      --bg-sunk:     #1A1917;
-      --card:        #262421;
-      --border:      #3A3532;
-      --border-soft: #2F2B28;
-      --text:        #EAE5DC;
-      --text-muted:  #A59E91;
-      --text-faint:  #6F6B63;
-      --accent:      #D97757;
-      --accent-strong: #E8906F;
-      --accent-soft: #3A2A24;
-      --warn:        #E8A94D;
-      --warn-bg:     #2A2416;
-      --warn-border: #4A3F1F;
-      --warn-text:   #F1C07A;
-      --crit:        #E87373;
-      --ok:          #8FB159;
-      --shadow:      0 1px 2px rgba(0, 0, 0, 0.25), 0 4px 16px rgba(0, 0, 0, 0.15);
-      --shadow-lg:   0 1px 3px rgba(0, 0, 0, 0.3), 0 8px 32px rgba(0, 0, 0, 0.25);
+      color-scheme: dark;
+      --bg: #1F1E1C;
+      --bg-warm: #2B2825;
+      --border: #3A3532;
+      --text: #EAE5DC;
+      --accent: #D97757;
+      --warn: #E8A94D;
+      --crit: #E87373;
     }
-
-    * { margin: 0; padding: 0; box-sizing: border-box; }
-
-    html, body {
-      margin: 0; padding: 0;
-      min-height: 100%;
-      background: var(--bg);
-    }
-
+    * { margin: 0; box-sizing: border-box; }
     body {
-      min-height: 100vh;
-      color: var(--text);
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-      font-feature-settings: "cv02", "cv03", "cv04", "cv11";
-      -webkit-font-smoothing: antialiased;
-      -moz-osx-font-smoothing: grayscale;
-      padding: clamp(1.5rem, 3vh, 3rem) clamp(1rem, 3vw, 2rem) clamp(3rem, 6vh, 4rem);
-      line-height: 1.55;
-      background:
-        radial-gradient(ellipse 80% 50% at 50% 0%, rgba(217, 119, 87, 0.10) 0%, transparent 60%),
-        var(--bg);
-    }
-
-    .container {
-      max-width: 720px;
-      margin: 0 auto;
-      display: flex;
-      flex-direction: column;
-      gap: clamp(2rem, 5vh, 3.5rem);
-    }
-
-    /* ---------- Hero ---------- */
-    header.hero {
-      text-align: center;
-      padding: clamp(1rem, 3vh, 2.4rem) 0 0;
-    }
-    .eyebrow {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.65rem;
-      font-size: 0.72rem;
-      font-weight: 600;
-      color: var(--accent);
-      letter-spacing: 0.22em;
-      text-transform: uppercase;
-      margin-bottom: 1.2rem;
-    }
-    .eyebrow .line {
-      width: 1.4rem;
-      height: 1px;
-      background: var(--accent);
-      opacity: 0.5;
-    }
-    .eyebrow .star-mark {
-      width: 11px;
-      height: 11px;
-      color: var(--accent);
-    }
-    h1 {
-      font-family: 'Fraunces', Georgia, 'Times New Roman', serif;
-      font-weight: 500;
-      font-size: clamp(2.6rem, 6vw, 4rem);
-      letter-spacing: -0.018em;
-      line-height: 1.02;
-      color: var(--text);
-      font-variation-settings: "opsz" 144, "SOFT" 50;
-    }
-    .tagline {
-      margin-top: 0.9rem;
-      font-size: clamp(1rem, 1.4vw, 1.18rem);
-      color: var(--text-muted);
-      max-width: 36ch;
-      margin-left: auto;
-      margin-right: auto;
-      line-height: 1.5;
-    }
-
-    .hero-shot {
-      margin: clamp(1.5rem, 3vh, 2.4rem) auto 0;
-      max-width: 540px;
-      width: 100%;
-      border-radius: 14px;
-      overflow: hidden;
-      box-shadow: var(--shadow-lg);
-      border: 1px solid var(--border);
-      display: block;
-    }
-    .hero-shot img {
-      width: 100%;
-      height: auto;
-      display: block;
-    }
-
-    /* ---------- CTA ---------- */
-    .cta {
-      text-align: center;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 0.55rem;
-    }
-    .download-btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.55rem;
-      padding: 0.85rem 1.6rem;
-      background: linear-gradient(135deg, var(--accent), var(--accent-strong));
-      border: none;
-      color: #1F1E1C;
-      border-radius: 10px;
-      text-decoration: none;
-      font-family: 'Inter', sans-serif;
-      font-size: 1.05rem;
-      font-weight: 600;
-      letter-spacing: 0.01em;
-      transition: transform 0.1s, box-shadow 0.15s;
-      box-shadow: 0 2px 8px rgba(217, 119, 87, 0.32);
-    }
-    .download-btn:hover {
-      box-shadow: 0 4px 16px rgba(217, 119, 87, 0.42);
-      transform: translateY(-1px);
-    }
-    .download-btn:active { transform: translateY(0); }
-    .download-btn svg { width: 16px; height: 16px; }
-    .cta-meta {
-      font-size: 0.83rem;
-      color: var(--text-faint);
-      font-variant-numeric: tabular-nums;
-    }
-    .cta-meta a {
-      color: var(--text-muted);
-      text-decoration: none;
-      border-bottom: 1px dashed var(--text-faint);
-      transition: color 0.15s, border-color 0.15s;
-    }
-    .cta-meta a:hover {
-      color: var(--text);
-      border-color: var(--text-muted);
-    }
-
-    /* ---------- Section common ---------- */
-    .section-title {
-      font-family: 'Fraunces', Georgia, serif;
-      font-weight: 500;
-      font-size: clamp(1.4rem, 2.4vw, 1.75rem);
-      letter-spacing: -0.01em;
-      color: var(--text);
-      margin-bottom: 1.2rem;
-      font-variation-settings: "opsz" 72, "SOFT" 50;
-      text-align: center;
-    }
-
-    /* ---------- Features ---------- */
-    .features {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-      gap: clamp(0.8rem, 1.8vw, 1.2rem);
-    }
-    .feature {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: clamp(1rem, 2.2vh, 1.4rem);
-      box-shadow: var(--shadow);
-    }
-    .feature .icon {
-      width: 28px;
-      height: 28px;
-      color: var(--accent);
-      margin-bottom: 0.65rem;
-    }
-    .feature h3 {
-      font-family: 'Fraunces', serif;
-      font-weight: 500;
-      font-size: 1.05rem;
-      color: var(--text);
-      margin-bottom: 0.35rem;
-      font-variation-settings: "opsz" 48, "SOFT" 50;
-    }
-    .feature p {
-      font-size: 0.86rem;
-      color: var(--text-muted);
-      line-height: 1.6;
-    }
-
-    /* ---------- How it works ---------- */
-    .how-card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: clamp(1.3rem, 2.5vh, 1.8rem);
-      box-shadow: var(--shadow);
-    }
-    .steps {
-      list-style: none;
-      counter-reset: step;
-      padding: 0;
-      margin: 0;
-      display: flex;
-      flex-direction: column;
-      gap: 0.95rem;
-    }
-    .steps li {
-      counter-increment: step;
-      display: flex;
-      gap: 0.95rem;
-      align-items: flex-start;
-      font-size: 0.94rem;
-      color: var(--text-muted);
-      line-height: 1.6;
-    }
-    .steps li::before {
-      content: counter(step);
-      flex-shrink: 0;
-      width: 24px; height: 24px;
-      background: var(--accent-soft);
-      color: var(--accent);
-      border-radius: 50%;
-      font-size: 0.78rem;
-      font-weight: 600;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      margin-top: 1px;
-    }
-    .steps strong { color: var(--text); font-weight: 600; }
-
-    code {
-      font-family: 'SF Mono', ui-monospace, Menlo, Consolas, monospace;
-      background: var(--bg-warm);
-      padding: 0.1em 0.42em;
-      border-radius: 4px;
-      font-size: 0.87em;
-      color: var(--text);
-    }
-    kbd {
-      font-family: 'Inter', sans-serif;
-      background: var(--bg-warm);
-      border: 1px solid var(--border);
-      box-shadow: inset 0 -1.5px 0 rgba(0, 0, 0, 0.35);
-      padding: 0.1em 0.48em;
-      border-radius: 4px;
-      font-size: 0.78em;
-      font-weight: 500;
-      color: var(--text);
-      min-width: 1.6em;
-      display: inline-block;
-      text-align: center;
-    }
-
-    /* ---------- Web mini section ---------- */
-    .web-mini-wrap {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      box-shadow: var(--shadow);
-      overflow: hidden;
-    }
-    details.web-mini { padding: 0; }
-    details.web-mini summary {
-      cursor: pointer;
-      user-select: none;
-      padding: 1.1rem 1.4rem;
-      list-style: none;
-      display: flex;
-      align-items: center;
-      gap: 0.65rem;
-      transition: background 0.15s;
-    }
-    details.web-mini summary::-webkit-details-marker { display: none; }
-    details.web-mini summary:hover { background: rgba(255,255,255,0.02); }
-    details.web-mini summary::before {
-      content: "+";
-      display: inline-block;
-      width: 1em;
-      text-align: center;
-      color: var(--accent);
-      font-weight: 400;
-      font-size: 1.2em;
-      transition: transform 0.2s;
-    }
-    details.web-mini[open] summary::before { content: "−"; }
-    details.web-mini summary .label {
-      font-family: 'Fraunces', serif;
-      font-weight: 500;
-      font-size: 1.02rem;
-      color: var(--text);
-      font-variation-settings: "opsz" 48, "SOFT" 50;
-    }
-    details.web-mini summary .meta {
-      margin-left: auto;
-      font-size: 0.78rem;
-      color: var(--text-faint);
-      font-style: italic;
-    }
-    .web-mini-body {
-      padding: 0 1.4rem 1.4rem;
-      border-top: 1px solid var(--border-soft);
-      padding-top: 1.4rem;
-    }
-    .web-mini-body > p {
-      font-size: 0.9rem;
-      color: var(--text-muted);
-      margin-bottom: 1rem;
-      line-height: 1.6;
-    }
-
-    /* widget UI inside the web mini section */
-    .widget-card {
+      padding: 3rem 1.25rem 4rem;
       background: var(--bg);
-      border: 1px solid var(--border-soft);
-      border-radius: 12px;
-      padding: 1.1rem 1.2rem;
-      margin-bottom: 1rem;
-    }
-    .widget-header {
-      display: flex;
-      align-items: baseline;
-      justify-content: space-between;
-      gap: 0.6rem;
-      margin-bottom: 0.95rem;
-      padding-bottom: 0.85rem;
-      border-bottom: 1px solid var(--border-soft);
-    }
-    .widget-title {
-      font-family: 'Fraunces', serif;
-      font-weight: 500;
-      font-size: 1.05rem;
       color: var(--text);
-      font-variation-settings: "opsz" 48, "SOFT" 50;
+      font: 400 1rem/1.65 'Inter', 'Segoe UI', sans-serif;
     }
-    .updated-badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.4rem;
-      font-size: 0.74rem;
-      color: var(--text-faint);
-      font-variant-numeric: tabular-nums;
-    }
-    .dot {
-      width: 6px; height: 6px;
-      border-radius: 50%;
-      background: var(--text-faint);
-    }
-    .updated-badge[data-state="fresh"] .dot { background: var(--ok); }
-    .updated-badge[data-state="fresh"] { color: var(--ok); }
-    .updated-badge[data-state="stale"] .dot { background: var(--warn); }
-    .updated-badge[data-state="stale"] { color: var(--warn); }
-    @keyframes live-pulse {
-      0% { box-shadow: 0 0 0 0 rgba(143, 177, 89, 0.55); }
-      80% { box-shadow: 0 0 0 8px rgba(143, 177, 89, 0); }
-      100% { box-shadow: 0 0 0 0 rgba(143, 177, 89, 0); }
-    }
-    .updated-badge.pulse .dot { animation: live-pulse 1.2s ease-out; }
-
-    .widget {
-      display: flex;
-      flex-direction: column;
-      gap: 1rem;
-    }
-    .row { display: flex; flex-direction: column; gap: 0.42rem; }
-    .row-head {
-      display: flex;
-      align-items: baseline;
-      gap: 0.7rem;
-      flex-wrap: wrap;
-    }
-    .row .label {
-      font-size: 0.86rem;
-      font-weight: 500;
-      color: var(--text);
-    }
-    .row .pct {
-      font-size: 0.86rem;
-      font-weight: 600;
-      color: var(--accent);
-      font-variant-numeric: tabular-nums;
-    }
-    .row .pct.zero { color: var(--text-faint); font-weight: 500; }
-    .row .pct.warn { color: var(--warn); }
-    .row .pct.crit { color: var(--crit); }
-    .row .reset {
-      margin-left: auto;
-      font-size: 0.74rem;
-      color: var(--text-faint);
-      display: inline-flex;
-      align-items: center;
-      gap: 0.3rem;
-      font-variant-numeric: tabular-nums;
-    }
-    .row .reset svg { width: 11px; height: 11px; flex-shrink: 0; }
-    .bar {
-      height: 5px;
-      background: var(--bg-warm);
-      border-radius: 999px;
-      overflow: hidden;
-    }
-    .bar .fill {
-      height: 100%;
+    main, footer { max-width: 640px; margin: 0 auto; }
+    h1, h2 { font-family: 'Fraunces', Georgia, serif; font-weight: 500; line-height: 1.15; }
+    h1 { font-size: clamp(2.4rem, 7vw, 3.4rem); }
+    h2 { font-size: 1.5rem; margin-top: 2.6rem; }
+    p, ul, ol, pre { margin-top: 1rem; }
+    ul, ol { padding-left: 1.4rem; }
+    li + li { margin-top: 0.6rem; }
+    a { color: inherit; text-underline-offset: 0.2em; }
+    .intro { font-size: 1.1rem; }
+    .button {
+      display: inline-block;
+      margin-top: 1.2rem;
+      padding: 0.75rem 1.3rem;
       background: var(--accent);
-      border-radius: 999px;
-      transition: width 0.7s cubic-bezier(0.2, 0.8, 0.2, 1);
-    }
-    .bar .fill.warn { background: var(--warn); }
-    .bar .fill.crit { background: var(--crit); }
-    .bar .fill.zero { background: var(--border); }
-
-    .empty-mini {
-      text-align: center;
-      padding: 1.2rem 0.5rem;
-      color: var(--text-faint);
-      font-size: 0.86rem;
-    }
-
-    .snippet-box {
-      position: relative;
-      background: var(--bg-sunk);
-      border: 1px solid var(--border-soft);
+      color: var(--bg);
+      border: 0;
       border-radius: 8px;
-      padding: 0.75rem 4.8rem 0.75rem 0.85rem;
-      font-family: 'SF Mono', ui-monospace, Menlo, Consolas, monospace;
-      font-size: 0.72rem;
-      color: var(--text);
-      line-height: 1.55;
-      overflow-x: auto;
-      white-space: pre;
-      margin-bottom: 0.7rem;
-    }
-    .snippet-box::-webkit-scrollbar { height: 6px; }
-    .snippet-box::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
-    .copy-btn {
-      position: absolute;
-      top: 8px; right: 8px;
-      padding: 0.35rem 0.75rem;
-      background: var(--accent);
-      border: none;
-      color: #1F1E1C;
-      border-radius: 6px;
-      font-family: 'Inter', sans-serif;
-      font-size: 0.74rem;
+      font: inherit;
       font-weight: 600;
-      cursor: pointer;
-      transition: background 0.15s;
-    }
-    .copy-btn:hover { background: var(--accent-strong); }
-    .copy-btn.copied { background: var(--ok); }
-
-    .mini-steps {
-      list-style: none;
-      counter-reset: ms;
-      padding: 0;
-      display: flex;
-      flex-direction: column;
-      gap: 0.55rem;
-      font-size: 0.82rem;
-      color: var(--text-muted);
-      margin-bottom: 0.8rem;
-    }
-    .mini-steps li {
-      counter-increment: ms;
-      display: flex;
-      gap: 0.7rem;
-      align-items: flex-start;
-      line-height: 1.55;
-    }
-    .mini-steps li::before {
-      content: counter(ms);
-      flex-shrink: 0;
-      width: 18px; height: 18px;
-      background: var(--bg-warm);
-      color: var(--text-muted);
-      border-radius: 50%;
-      font-size: 0.7rem;
-      font-weight: 600;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      margin-top: 1px;
-    }
-
-    /* ---------- Footer ---------- */
-    footer.repo-footer {
-      text-align: center;
-      font-size: 0.8rem;
-      color: var(--text-faint);
-      margin-top: 1rem;
-    }
-    footer.repo-footer a {
-      color: var(--accent);
       text-decoration: none;
-      font-weight: 500;
-      transition: color 0.15s;
+      cursor: pointer;
     }
-    footer.repo-footer a:hover { color: var(--accent-strong); }
-    footer.repo-footer .sep {
-      margin: 0 0.5rem;
-      color: var(--text-faint);
-    }
+    .button:hover { background: #E8906F; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    img { display: block; width: 100%; max-width: 440px; height: auto; margin-top: 2rem; border: 1px solid var(--border); border-radius: 8px; }
+    code, kbd, pre { font-family: Consolas, ui-monospace, monospace; font-size: 0.9em; }
+    pre { max-height: 16rem; overflow: auto; padding: 0.9rem 1rem; background: var(--bg-warm); border-radius: 8px; font-size: 0.8rem; line-height: 1.5; }
+    summary { margin-top: 2.6rem; cursor: pointer; }
+    summary h2 { display: inline; }
+    footer { margin-top: 3rem; padding-top: 1.2rem; border-top: 1px solid var(--border); }
+    footer a { margin-right: 1.2rem; white-space: nowrap; }
 
-    .hidden { display: none !important; }
-
-    @media (max-width: 540px) {
-      .features { grid-template-columns: 1fr; }
-      details.web-mini summary .meta { display: none; }
-    }
+    /* The limits in the web mini version */
+    .row { display: flex; flex-wrap: wrap; column-gap: 0.7rem; margin-top: 0.8rem; }
+    .row strong { color: var(--accent); }
+    .row span:last-of-type { margin-left: auto; }
+    .bar { flex-basis: 100%; height: 6px; background: var(--bg-warm); border-radius: 3px; overflow: hidden; }
+    .bar div { height: 100%; background: var(--accent); }
+    .warn strong { color: var(--warn); }
+    .warn .bar div { background: var(--warn); }
+    .crit strong { color: var(--crit); }
+    .crit .bar div { background: var(--crit); }
   </style>
 </head>
 <body>
-  <div class="container">
-    <!-- HERO -->
-    <header class="hero">
-      <div class="eyebrow">
-        <span class="line"></span>
-        <svg class="star-mark" viewBox="-12 -12 24 24" fill="currentColor" aria-hidden="true">
-          <path d="M0 -11 C1.2 -3 3 -1.2 11 0 C3 1.2 1.2 3 0 11 C-1.2 3 -3 1.2 -11 0 C-3 -1.2 -1.2 -3 0 -11 Z"/>
-        </svg>
-        <span>Quota Mirror</span>
-        <span class="line"></span>
-      </div>
-      <h1>Claude Usage</h1>
-      <p class="tagline">Live Claude.ai quota in your system tray. Auto-refreshing, auto-updating.</p>
-      <a class="hero-shot" href="assets/screenshot-desktop.png" target="_blank" rel="noopener">
-        <img src="assets/screenshot-desktop.png" alt="The widget with sample values: used percentage, bar and time until reset for three Claude limits, two Codex limits and two Gemini limits." loading="eager">
-      </a>
-    </header>
+  <main>
+    <h1>Claude Usage</h1>
+    <p class="intro">A small Windows widget that shows how much of your Claude limits you have used and when they reset. Codex and Antigravity limits can be switched on in Settings.</p>
+    <a class="button" href="https://github.com/HanChangHun/claude-usage/releases/latest">Download for Windows</a>
+    <p>For Windows 10 or later. It installs for the current user, without an admin prompt.</p>
+    <img src="assets/screenshot-desktop.png" width="880" height="960" alt="The widget with sample values: used percentage, bar and time until reset for three Claude limits, two Codex limits and two Gemini limits.">
 
-    <!-- CTA -->
-    <section class="cta">
-      <a class="download-btn" href="https://github.com/HanChangHun/claude-usage/releases/latest" target="_blank" rel="noopener">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-        Download for Windows
-      </a>
-      <p class="cta-meta">
-        Per-user installer, no admin prompt · auto-updates after install ·
-        <a href="https://github.com/HanChangHun/claude-usage/releases/latest" target="_blank" rel="noopener">all releases</a>
-      </p>
-    </section>
+    <h2>What it shows</h2>
+    <ul>
+      <li>Every limit that claude.ai reports: the session (5 hours), the weekly limit and the weekly limits of single models.</li>
+      <li>The Codex limits of a ChatGPT plan and the Gemini limits of Antigravity, read through their command-line tools.</li>
+      <li>How your usage changed over the last 90 days, recorded only on your PC.</li>
+    </ul>
+    <p>Scripts and agents can read the same numbers through a local API, which is off by default.</p>
 
-    <!-- FEATURES -->
-    <section>
-      <h2 class="section-title">Three reasons to install</h2>
-      <div class="features">
-        <div class="feature">
-          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10"/><path d="M20.49 15a9 9 0 0 1-14.85 3.36L1 14"/></svg>
-          <h3>Live, every 60 s</h3>
-          <p>The hidden webview reads your session and pings <code>/usage</code> on a steady tick — no console paste, no extra tabs.</p>
-        </div>
-        <div class="feature">
-          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="12" cy="12" r="2.5"/></svg>
-          <h3>Tray-resident</h3>
-          <p>Park it on a second monitor or hide it in the tray. Toggle "Start with Windows" once and forget about it.</p>
-        </div>
-        <div class="feature">
-          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>
-          <h3>Updates itself</h3>
-          <p>Install once. New versions are signed (Ed25519), auto-downloaded from GitHub, and applied on the next launch.</p>
-        </div>
-      </div>
-    </section>
+    <h2>Set up</h2>
+    <ol>
+      <li>Run the installer. It is not code-signed, so Windows shows a SmartScreen warning: choose <strong>More info</strong>, then <strong>Run anyway</strong>.</li>
+      <li>Choose <strong>Sign in to claude.ai</strong>, which appears in the widget after about ten seconds, and sign in with your email address. Google sign-in does not work in this window.</li>
+      <li>The widget refreshes every minute. In Settings you can choose 2 or 5 minutes instead and have the widget start with Windows. If you close it, it keeps running in the system tray.</li>
+    </ol>
+    <p>When there is a new version, the widget offers <strong>Install &amp; restart</strong>.</p>
 
-    <!-- HOW IT WORKS -->
-    <section>
-      <h2 class="section-title">Three-step setup</h2>
-      <div class="how-card">
-        <ol class="steps">
-          <li><strong>Download &amp; run the setup.</strong> Windows SmartScreen will warn — click <em>More info → Run anyway</em>. The installer drops a tray icon and opens the main window.</li>
-          <li><strong>Sign in to claude.ai once.</strong> An embedded webview pops up on first launch. Use email login (Google OAuth is blocked inside embedded webviews — that's a Google policy, not ours).</li>
-          <li><strong>That's it.</strong> The widget renders your live quota and refreshes every minute. Toggle <em>Start with Windows</em> in the gear menu if you want it always-on.</li>
-        </ol>
-      </div>
-    </section>
+    <details id="mini">
+      <summary><h2>Web mini version</h2></summary>
+      <p>It shows your Claude limits on this page without installing anything, also on macOS and Linux. A script that you run on claude.ai reads them there and hands them to this page. They stay in your browser.</p>
+      <div id="limits"></div>
+      <ol>
+        <li>Open claude.ai in a tab where you are signed in, press <kbd>F12</kbd> and choose <strong>Console</strong>. In Chrome on a Mac, press <kbd>⌥⌘J</kbd>.</li>
+        <li>Copy the script below, paste it there and press <kbd>Enter</kbd>. A pasted script can do anything your account can do, so read it first. For the same reason Chrome asks you to type <code>allow pasting</code>.</li>
+        <li>This page opens in a new tab with your limits. They refresh every minute while both tabs stay open.</li>
+      </ol>
+      <pre id="script"></pre>
+      <button class="button" id="copy" type="button">Copy the script</button>
+    </details>
 
-    <!-- WEB MINI VERSION -->
-    <section>
-      <h2 class="section-title">Or use the web mini version</h2>
-      <div class="web-mini-wrap">
-        <details class="web-mini">
-          <summary>
-            <span class="label">Web mini version (no install)</span>
-            <span class="meta">DevTools paste · works anywhere</span>
-          </summary>
-          <div class="web-mini-body">
-            <p>
-              The original "fun" mode kept around for unusual cases — you're on someone else's PC, you're on macOS / Linux, or you just want a peek without installing. It pastes a tiny snippet into the claude.ai DevTools console; that snippet pushes the same JSON over to this page via <code>postMessage</code>.
-            </p>
-
-            <div class="widget-card">
-              <div class="widget-header">
-                <div class="widget-title">Quota</div>
-                <div class="updated-badge" id="updatedBadge"><span class="dot"></span><span id="updatedText">Not connected</span></div>
-              </div>
-              <div class="widget" id="widget">
-                <div class="empty-mini" id="emptyState">Run the snippet on a claude.ai tab — your limits will appear here.</div>
-              </div>
-            </div>
-
-            <ol class="mini-steps">
-              <li>Open <code>claude.ai</code> (logged in), press <kbd>F12</kbd> → <strong>Console</strong> tab.</li>
-              <li>Copy the snippet below, paste it, press <kbd>Enter</kbd>. Type <code>allow pasting</code> if Chrome asks.</li>
-              <li>This page updates here while the claude.ai tab stays open.</li>
-            </ol>
-
-            <div class="snippet-box">
-<code id="snippetCode">loading…</code>
-<button class="copy-btn" id="copyBtn">Copy</button>
-            </div>
-          </div>
-        </details>
-      </div>
-    </section>
-
-    <footer class="repo-footer">
-      <a href="https://github.com/HanChangHun/claude-usage" target="_blank" rel="noopener">github.com/HanChangHun/claude-usage</a>
-      <span class="sep">·</span>
-      MIT
-      <span class="sep">·</span>
-      built with <a href="https://tauri.app" target="_blank" rel="noopener">Tauri</a>
-    </footer>
-  </div>
+    <h2>Privacy</h2>
+    <p>The widget uses your own claude.ai session and sends it only to claude.ai. It has no analytics. The <a href="https://github.com/HanChangHun/claude-usage#privacy">README</a> lists every request it makes.</p>
+  </main>
+  <footer>
+    <a href="https://github.com/HanChangHun/claude-usage">Source code</a>
+    <a href="https://github.com/HanChangHun/claude-usage/releases">Releases</a>
+    <a href="https://github.com/HanChangHun/claude-usage/blob/main/docs/README.ko.md" hreflang="ko" lang="ko">한국어</a>
+    <a href="https://github.com/HanChangHun/claude-usage/blob/main/docs/README.zh-CN.md" hreflang="zh-CN" lang="zh-CN">简体中文</a>
+    <span>MIT license</span>
+  </footer>
 
   <script>
+    // Everything here belongs to the web mini version.
+    const $ = id => document.getElementById(id);
+
+    // The page shows the source of this function. Visitors run it on claude.ai.
+    async function showUsage(page) {
+      const org = document.cookie.match(/(?:^|; )lastActiveOrg=([^;]+)/)?.[1];
+      if (location.hostname !== 'claude.ai' || !org) {
+        return alert('Run this on claude.ai, in a tab where you are signed in.');
+      }
+      let tab = null;
+      async function refresh() {
+        const answer = await fetch(`/api/organizations/${org}/usage`, { headers: { accept: 'application/json' } });
+        if (!answer.ok) return console.warn(`Claude Usage: HTTP ${answer.status}`);
+        const payload = { v: 1, ts: Date.now(), data: await answer.json() };
+        if (tab) {
+          tab.postMessage({ src: 'claude-usage', payload }, page);
+        } else {
+          // Browsers do not send the part of an address after # to the server.
+          const bytes = new TextEncoder().encode(JSON.stringify(payload));
+          const text = btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+          tab = window.open(`${page}#d=${text}`, 'claude-usage');
+        }
+        if (!tab || tab.closed) {
+          clearInterval(window.claudeUsageTimer);
+          console.log('Claude Usage: stopped, because its tab was closed or blocked.');
+        }
+      }
+      clearInterval(window.claudeUsageTimer);
+      window.claudeUsageTimer = setInterval(refresh, 60_000);
+      refresh();
+    }
+    $('script').textContent = `(${showUsage})(${JSON.stringify(new URL('.', location).href)});`.replace(/^ {4}/gm, '');
+
+    $('copy').addEventListener('click', async () => {
+      getSelection().selectAllChildren($('script'));
+      try {
+        await navigator.clipboard.writeText($('script').textContent);
+        $('copy').textContent = 'Copied';
+      } catch {
+        $('copy').textContent = 'Press Ctrl+C or ⌘C';
+      }
+      setTimeout(() => { $('copy').textContent = 'Copy the script'; }, 2000);
+    });
+
+    // ---------- the limits that come back ----------
     const STORAGE_KEY = 'claude-usage-web:v2';
-    const $ = (id) => document.getElementById(id);
+    let last = null; // { ts, data }, with `data` as claude.ai answers
+    let revealed = false;
 
-    let lastPayload = null;
-
-    // ---------- snippet generation (auto-refresh continuous version) ----------
-    function buildSnippetSource() {
-      const site = location.origin + location.pathname.replace(/index\.html$/, '');
-      return `(async()=>{if(location.hostname!=='claude.ai'){alert('[Claude Usage] Run this on a claude.ai tab.');return;}let o;try{o=document.cookie.split('; ').find(r=>r.startsWith('lastActiveOrg='));}catch(e){alert('[Claude Usage] Cookie access denied. Run this on the main claude.ai tab.');return;}if(!o){alert('[Claude Usage] lastActiveOrg cookie not found. Please log in and try again.');return;}const org=o.split('=')[1];const SITE=${JSON.stringify(site)};const ORIGIN=new URL(SITE).origin;if(window.__cuw&&window.__cuw.iv)clearInterval(window.__cuw.iv);let win=window.__cuw?.win||null;const enc=(p)=>btoa(String.fromCharCode.apply(null,new TextEncoder().encode(JSON.stringify(p)))).replace(/\\+/g,'-').replace(/\\//g,'_').replace(/=+$/,'');const send=(p)=>{try{if(window.opener&&!window.opener.closed){window.opener.postMessage({src:'claude-usage',payload:p},ORIGIN);return'opener';}}catch(e){}try{if(win&&!win.closed){win.postMessage({src:'claude-usage',payload:p},ORIGIN);return'win';}}catch(e){}win=window.open(SITE+'#d='+enc(p),'claude-usage');if(window.__cuw)window.__cuw.win=win;return'open';};const tick=async()=>{try{const r=await fetch('/api/organizations/'+org+'/usage',{credentials:'include',headers:{'accept':'application/json'}});if(!r.ok){console.warn('[Claude Usage] HTTP',r.status);return;}const d=await r.json();const p={v:1,ts:Date.now(),data:d};const route=send(p);console.log('[Claude Usage] push via',route,'at',new Date(p.ts).toLocaleTimeString());}catch(e){console.warn('[Claude Usage] tick error:',e);}};await tick();const iv=setInterval(tick,60000);window.__cuw={iv,win};console.log('[Claude Usage] Auto-refresh every 60s. Stop: clearInterval(__cuw.iv)');})();`;
-    }
-
-    function installSnippet() {
-      $('snippetCode').textContent = buildSnippetSource();
+    function limitLabel({ kind, group, scope }) {
+      if (kind === 'session') return 'Session (5h)';
+      if (kind === 'weekly_all') return 'Weekly (all models)';
+      const name = scope?.model?.display_name || scope?.surface?.display_name;
+      if (name) return `${name} weekly`;
+      return group === 'weekly' ? 'Weekly' : kind || 'Limit';
     }
 
-    function wireCopyButton() {
-      const btn = $('copyBtn');
-      btn.addEventListener('click', async () => {
-        const text = $('snippetCode').textContent;
-        try {
-          await navigator.clipboard.writeText(text);
-          btn.textContent = 'Copied';
-          btn.classList.add('copied');
-          setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('copied'); }, 1600);
-        } catch {
-          btn.textContent = '⌘/Ctrl+C';
-        }
-      });
+    // The older form of the answer, without a `limits` list.
+    const OLD_LIMITS = { five_hour: 'Session (5h)', seven_day: 'Weekly', seven_day_opus: 'Opus weekly', seven_day_sonnet: 'Sonnet weekly' };
+
+    function limitsOf(data) {
+      const limits = data.limits?.length
+        ? data.limits.filter(Boolean).map(limit => [limitLabel(limit), limit.percent, limit.resets_at])
+        : Object.entries(OLD_LIMITS).map(([key, label]) => [label, data[key]?.utilization, data[key]?.resets_at]);
+      return limits.filter(([, percent]) => typeof percent === 'number');
     }
 
-    // ---------- payload decoding ----------
-    function b64urlDecode(s) {
-      s = s.replace(/-/g, '+').replace(/_/g, '/');
-      while (s.length % 4) s += '=';
-      const bin = atob(s);
-      const bytes = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      return new TextDecoder().decode(bytes);
-    }
-    function readHashPayload() {
-      const m = location.hash.match(/[#&]d=([A-Za-z0-9_\-]+)/);
-      if (!m) return null;
-      try {
-        const payload = JSON.parse(b64urlDecode(m[1]));
-        if (payload && payload.data && typeof payload.data === 'object') return payload;
-      } catch {}
-      return null;
-    }
-    function loadStored() {
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (!raw) return null;
-        const p = JSON.parse(raw);
-        if (p && p.data) return p;
-      } catch {}
-      return null;
-    }
-    function saveStored(p) {
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(p)); } catch {}
+    function duration(ms) {
+      const minutes = Math.floor(ms / 60_000), hours = Math.floor(minutes / 60), days = Math.floor(hours / 24);
+      if (days) return `${days}d ${hours % 24}h`;
+      return hours ? `${hours}h ${minutes % 60}m` : `${minutes}m`;
     }
 
-    // ---------- formatting ----------
-    function fmtUntil(ms) {
-      const diff = ms - Date.now();
-      if (!Number.isFinite(diff) || diff <= 0) return 'expired';
-      const totalMin = Math.floor(diff / 60000);
-      const d = Math.floor(totalMin / 1440);
-      const h = Math.floor((totalMin % 1440) / 60);
-      const m = totalMin % 60;
-      if (d > 0) return `${d}d ${h}h`;
-      if (h > 0) return `${h}h ${m}m`;
-      return `${m}m`;
-    }
-    function fmtUpdated(ts) {
-      const diff = Date.now() - ts;
-      if (diff < 45_000) return 'Updated just now';
-      const totalMin = Math.floor(diff / 60_000);
-      if (totalMin < 60) return `Updated ${totalMin}m ago`;
-      const h = Math.floor(totalMin / 60);
-      if (h < 24) return `Updated ${h}h ago`;
-      const d = Math.floor(h / 24);
-      return `Updated ${d}d ago`;
-    }
-    function isStale(ts) { return Date.now() - ts > 10 * 60_000; }
-    function pctClass(p) {
-      if (p === 0) return 'zero';
-      if (p >= 90) return 'crit';
-      if (p >= 70) return 'warn';
-      return '';
-    }
-    function clockIcon() {
-      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><polyline points="12 6.5 12 12 16 14"/></svg>`;
+    function element(tag, text, className = '') {
+      const node = document.createElement(tag);
+      node.textContent = text;
+      node.className = className;
+      return node;
     }
 
-    const LIMIT_DEFS = [
-      { key: 'five_hour',        label: 'Session (5h)' },
-      { key: 'seven_day',        label: 'Weekly' },
-      { key: 'seven_day_opus',   label: 'Opus weekly' },
-      { key: 'seven_day_sonnet', label: 'Sonnet weekly' },
-    ];
-    function esc(s) {
-      return String(s).replace(/[&<>"']/g, c =>
-        ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    }
-    // Labels for the `limits` array entries. Scoped entries carry the model name
-    // (e.g. "Fable", "Opus") in scope.model.display_name, so new models show up
-    // without a code change.
-    function limitLabel(l) {
-      if (l.kind === 'session') return 'Session (5h)';
-      if (l.kind === 'weekly_all') return 'Weekly (all models)';
-      const scopeName = l.scope?.model?.display_name || l.scope?.surface?.display_name;
-      if (scopeName) return `${scopeName} weekly`;
-      if (l.group === 'weekly') return 'Weekly';
-      return l.kind || 'Limit';
-    }
-    function renderRow(label, limit) {
-      const pct = Math.max(0, Math.min(100, Number(limit.utilization) || 0));
-      const resetAt = limit.resets_at ? new Date(limit.resets_at).getTime() : null;
-      const cls = pctClass(pct);
-      return `
-        <div class="row">
-          <div class="row-head">
-            <span class="label">${esc(label)}</span>
-            <span class="pct ${cls}">${Math.round(pct)}%</span>
-            ${resetAt ? `<span class="reset"><span data-reset="${resetAt}">${fmtUntil(resetAt)}</span></span>` : ''}
-          </div>
-          <div class="bar"><div class="fill ${cls}" style="width:${pct}%"></div></div>
-        </div>`;
-    }
-    function renderWidget(payload) {
-      const { data, ts } = payload;
-      const widget = $('widget');
-      const rows = [];
-      if (Array.isArray(data.limits) && data.limits.length > 0) {
-        for (const l of data.limits) {
-          if (!l || typeof l.percent !== 'number') continue;
-          rows.push(renderRow(limitLabel(l), { utilization: l.percent, resets_at: l.resets_at }));
-        }
-      } else {
-        for (const def of LIMIT_DEFS) {
-          const v = data[def.key];
-          if (v && typeof v.utilization === 'number') rows.push(renderRow(def.label, v));
-        }
-      }
-      widget.innerHTML = rows.length === 0
-        ? `<div class="empty-mini">No limits reported.</div>`
-        : rows.join('');
-      $('updatedText').textContent = fmtUpdated(ts);
-      $('updatedBadge').dataset.state = isStale(ts) ? 'stale' : 'fresh';
-    }
-    function pulseLive() {
-      const el = $('updatedBadge');
-      el.classList.remove('pulse');
-      void el.offsetWidth;
-      el.classList.add('pulse');
-    }
-    function tickCountdowns() {
-      document.querySelectorAll('[data-reset]').forEach(el => {
-        const t = Number(el.dataset.reset);
-        if (Number.isFinite(t)) el.textContent = fmtUntil(t);
-      });
-      if (lastPayload) {
-        $('updatedText').textContent = fmtUpdated(lastPayload.ts);
-        $('updatedBadge').dataset.state = isStale(lastPayload.ts) ? 'stale' : 'fresh';
-      }
+    function limitRow([label, percent, resetsAt]) {
+      const row = element('div', '', percent >= 90 ? 'row crit' : percent >= 70 ? 'row warn' : 'row');
+      const left = new Date(resetsAt) - Date.now();
+      const bar = element('div', '', 'bar');
+      const fill = element('div', '');
+      fill.style.width = `${Math.min(100, percent)}%`;
+      bar.append(fill);
+      row.append(element('span', label), element('strong', `${Math.round(percent)}%`),
+        element('span', left > 0 ? `resets in ${duration(left)}` : ''), bar);
+      return row;
     }
 
-    // ---------- orchestration ----------
-    function adoptPayload(payload, source) {
-      lastPayload = payload;
-      saveStored(payload);
-      renderWidget(payload);
-      pulseLive();
-      if (source === 'hash') {
-        history.replaceState(null, '', location.pathname + location.search);
-      }
+    function render({ ts, data }) {
+      const rows = limitsOf(data).map(limitRow);
+      const age = Date.now() - ts;
+      $('limits').replaceChildren(...rows, element('p', !rows.length ? 'claude.ai reported no limits.'
+        : age < 60_000 ? 'Updated just now' : `Updated ${duration(age)} ago`));
+      last = { ts, data };
     }
-    window.addEventListener('hashchange', () => {
-      const p = readHashPayload();
-      if (p) adoptPayload(p, 'hash');
+
+    // From a claude.ai tab. The first time it opens the section; after that the
+    // visitor may close it.
+    function receive(payload) {
+      render(payload);
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(payload)); } catch { /* storage is blocked */ }
+      if (revealed) return;
+      revealed = true;
+      $('mini').open = true;
+      $('mini').scrollIntoView();
+    }
+
+    function readAddress() {
+      const text = location.hash.match(/^#d=([\w-]+)$/)?.[1];
+      if (!text) return;
+      const bytes = Uint8Array.from(atob(text.replaceAll('-', '+').replaceAll('_', '/')), c => c.charCodeAt(0));
+      receive(JSON.parse(new TextDecoder().decode(bytes)));
+      history.replaceState(null, '', location.pathname + location.search);
+    }
+
+    window.addEventListener('hashchange', readAddress);
+    window.addEventListener('message', event => {
+      if (event.origin === 'https://claude.ai' && event.data?.src === 'claude-usage') receive(event.data.payload);
     });
-    window.addEventListener('message', (e) => {
-      if (e.origin !== 'https://claude.ai') return;
-      const m = e.data;
-      if (m && m.src === 'claude-usage' && m.payload && m.payload.data) {
-        adoptPayload(m.payload, 'postMessage');
-      }
-    });
-
-    // ---------- init ----------
-    try { window.name = 'claude-usage'; } catch {}
-    installSnippet();
-    wireCopyButton();
-    const fromHash = readHashPayload();
-    if (fromHash) {
-      adoptPayload(fromHash, 'hash');
-    } else {
-      const stored = loadStored();
-      if (stored) {
-        lastPayload = stored;
-        renderWidget(stored);
-      }
-    }
-    setInterval(tickCountdowns, 30_000);
+    setInterval(() => { if (last) render(last); }, 30_000);
+    try { render(JSON.parse(localStorage.getItem(STORAGE_KEY))); } catch { /* nothing stored yet */ }
+    readAddress();
   </script>
 </body>
 </html>
