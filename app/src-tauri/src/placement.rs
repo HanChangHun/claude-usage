@@ -14,7 +14,8 @@ struct Profile {
 
 pub const MAIN_SIZE: (f64, f64) = (440.0, 420.0);
 pub const MAIN_MIN: (f64, f64) = (300.0, 180.0);
-pub const HISTORY_SIZE: (f64, f64) = (920.0, 640.0);
+// At this height the chart and the line that explains it fit without scrolling.
+pub const HISTORY_SIZE: (f64, f64) = (920.0, 720.0);
 pub const HISTORY_MIN: (f64, f64) = (540.0, 420.0);
 
 fn profile(w: &Window) -> Option<Profile> {
