@@ -1,5 +1,5 @@
 import { renderAccount } from './account.js';
-import { fillLimits } from './rows.js';
+import { ProviderView } from './provider-view.js';
 import { CODEX_KEY, readFlag, writeSetting } from './settings.js';
 
 // The widget tracks one ChatGPT login per Codex home folder (CODEX_HOME).
@@ -131,7 +131,6 @@ export async function initCodex() {
   let enabled = readFlag(CODEX_KEY);
   let accounts = accountsFrom();
   let views = [];
-  let generation = 0;
   let configPath = '';
   let configText = null; // last text read from or written to the file
   // Tell the local API whether Codex is tracked ("disabled" vs. "pending").
@@ -266,67 +265,42 @@ export async function initCodex() {
     }
   }
 
+  // Asks for one account and shows its login in Settings.
+  async function read({ key, name, home, primary }, line) {
+    try {
+      const { account, windows } = await invoke('read_codex_usage', { home: home || null, primary, id: primary ? null : key });
+      line.innerHTML = renderAccount(account, name);
+      return windows.map(row => ({ ...row, label: accountLabel(row.label, name) }));
+    } catch (error) {
+      line.replaceChildren();
+      throw error;
+    }
+  }
+
   // Rebuilds the widget rows and the Settings account lines for the current
-  // accounts. Results of queries started before the rebuild are dropped
-  // through the generation check.
+  // accounts.
   function build() {
-    generation += 1;
     section.replaceChildren();
     accountLines.replaceChildren();
-    views = codexAccounts(accounts).map(account => {
-      const rows = document.createElement('div');
-      rows.className = 'codex-rows';
-      const status = document.createElement('p');
-      status.className = 'codex-status hidden';
-      status.setAttribute('role', 'status');
-      status.setAttribute('aria-live', 'polite');
-      const block = document.createElement('div');
-      block.className = 'codex-account';
-      block.append(rows, status);
-      section.append(block);
+    const tracked = enabled ? codexAccounts(accounts) : [];
+    views = tracked.map(account => {
       const line = document.createElement('div');
       accountLines.append(line);
-      return { account, rows, status, line, inFlight: false };
+      return new ProviderView(section, {
+        name: account.name,
+        prefix: tracked.length > 1 ? `${account.name}: ` : '',
+        emptyText: 'No Codex limits reported. Check this ChatGPT login in Codex CLI, then use the top refresh button.',
+        errorText: 'Could not refresh Codex. Please retry.',
+        read: () => read(account, line),
+      });
     });
     fillInputs();
     section.classList.toggle('hidden', !enabled);
     folders.classList.toggle('hidden', !enabled);
   }
 
-  async function refreshOne(view, requestGeneration) {
-    if (view.inFlight) return;
-    view.inFlight = true;
-    const { account, rows, status, line } = view;
-    const prefix = views.length > 1 ? `${account.name}: ` : '';
-    status.textContent = `Connecting to ${account.name}…`;
-    status.classList.toggle('hidden', rows.childElementCount > 0);
-    status.dataset.state = '';
-    try {
-      const usage = await invoke('read_codex_usage', {
-        home: account.home || null, primary: account.primary, id: account.primary ? null : account.key,
-      });
-      if (!enabled || requestGeneration !== generation) return;
-      line.innerHTML = renderAccount(usage.account, account.name);
-      const limits = usage.windows.map(row => ({ ...row, label: accountLabel(row.label, account.name) }));
-      fillLimits(rows, limits, account.name);
-      status.classList.toggle('hidden', limits.length > 0);
-      status.textContent = `${prefix}No Codex limits reported. Check this ChatGPT login in Codex CLI, then use the top refresh button.`;
-    } catch (error) {
-      if (!enabled || requestGeneration !== generation) return;
-      line.replaceChildren();
-      rows.replaceChildren();
-      status.classList.remove('hidden');
-      status.dataset.state = 'error';
-      status.textContent = prefix + (typeof error === 'string' ? error : 'Could not refresh Codex. Please retry.');
-    } finally {
-      view.inFlight = false;
-    }
-  }
-
   function refresh() {
-    if (!enabled) return;
-    const requestGeneration = generation;
-    for (const view of views) void refreshOne(view, requestGeneration);
+    for (const view of views) void view.refresh();
   }
 
   // Every refresh first picks up edits made to codex-accounts.json.

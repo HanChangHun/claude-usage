@@ -302,10 +302,8 @@ fn is_due(last: Option<&Reading>, manual: bool, now_ms: i64) -> bool {
 
 #[tauri::command]
 pub async fn read_antigravity_usage(manual: bool) -> Result<Vec<Window>, String> {
-    // The refresh that is already running also answers for this one.
-    let mut last = QUERY
-        .try_lock()
-        .map_err(|_| "An Antigravity refresh is already running.".to_string())?;
+    // A question that comes while agy runs waits and gets the same reading.
+    let mut last = QUERY.lock().await;
     let result = read_usage(&mut last, manual).await;
     snapshot::mark_answered(Provider::Antigravity, crate::now_ms());
     result.map_err(|e| e.to_string())

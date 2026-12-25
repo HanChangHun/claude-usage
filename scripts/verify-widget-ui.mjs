@@ -54,7 +54,7 @@ try {
   const click = async id => { await page.locator(`#${id}`).evaluate(element => element.click()); await settle(); };
   const texts = selector => page.locator(selector).evaluateAll(all => all.map(element => element.innerText.replace(/\s+/g, ' ').trim()));
   const rows = section => texts(`#${section} .row`);
-  const problems = section => texts(`#${section} .codex-status:not(.hidden)`);
+  const problems = section => texts(`#${section} .codex-status:not(:empty)`);
   const badge = () => page.locator('#updatedBadge').evaluate(element => [element.dataset.state, element.textContent]);
   // The badge's words are clipped away in a narrow window.
   const badgeWords = () => page.locator('#updatedText').evaluate(element => (getComputedStyle(element).clipPath === 'none' && element.offsetWidth ? element.textContent : ''));
@@ -149,17 +149,20 @@ try {
   assert.match((await problems('codexSection')).join('|'), /^Codex: No Codex limits reported\..*\|Codex <b>Team: Could not refresh Codex\. Please retry\.$/);
   assert.match((await problems('antigravitySection')).join('|'), /^No Antigravity limits reported\./);
 
-  // An answer to a question from before a switch-off is not shown.
+  // An answer that comes after its switch went off, or off and on, is not
+  // shown. Switching on asks again at once.
   await emit('codex-refresh');
   await emit('antigravity-refresh', false);
   await click('codexToggle');
   await click('antigravityToggle');
-  await answer('personal', codex(1));
   await answer('team', codex(2));
-  await answer('agy', agy(90));
   assert.deepEqual([await rows('codexSection'), await rows('antigravitySection')], [[], []]);
   await click('codexToggle');
   await click('antigravityToggle');
+  await answer('personal', codex(1));
+  await answer('agy', agy(90));
+  assert.deepEqual([await rows('codexSection'), await rows('antigravitySection')], [[], []]);
+  assert.deepEqual((await invoked('read_antigravity_usage')).at(-1), { manual: true });
   await answer('personal', codex(17));
   await answer('team', codex(40));
   await answer('agy', agy(10));
