@@ -28,11 +28,6 @@ const LOGIN_POPUP_COOLDOWN_MS: i64 = 6 * 60 * 60 * 1000;
 // The email and plan hardly ever change, so one answer serves for an hour.
 const ACCOUNT_MAX_AGE_MS: i64 = 60 * 60 * 1000;
 
-// Mirror the embedded WebView2's UA so the API sees the same client as the
-// sign-in webview; obviously non-browser agents get challenged more often.
-const USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 \
-    (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36 Edg/126.0.0.0";
-
 /// Why a read failed. Only `Auth` counts towards showing the sign-in window.
 #[derive(Debug, PartialEq)]
 pub enum Failure {
@@ -286,6 +281,19 @@ async fn fetch(
 
 // ---------- requests ----------
 
+/// Mirror the embedded WebView2's UA so the API sees the same client as the
+/// sign-in webview; obviously non-browser agents get challenged more often.
+/// WebView2 updates itself and names only its major version.
+fn user_agent() -> String {
+    let version = tauri::webview_version().unwrap_or_default();
+    let major = version.split('.').next().filter(|v| !v.is_empty());
+    let major = major.unwrap_or("159");
+    format!(
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 \
+         (KHTML, like Gecko) Chrome/{major}.0.0.0 Safari/537.36 Edg/{major}.0.0.0"
+    )
+}
+
 fn http_client() -> &'static reqwest::Client {
     static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
     CLIENT.get_or_init(|| {
@@ -293,7 +301,7 @@ fn http_client() -> &'static reqwest::Client {
         // when there is none. An error only means that the updater was first.
         let _ = rustls::crypto::ring::default_provider().install_default();
         reqwest::Client::builder()
-            .user_agent(USER_AGENT)
+            .user_agent(user_agent())
             .connect_timeout(Duration::from_secs(10))
             // Without a timeout, one request left half-open by e.g. a
             // sleep/resume cycle would wedge the poll loop forever.
