@@ -23,7 +23,10 @@ function setup() {
     write_codex_config: ({ text }) => { window.config = text; },
     read_codex_usage: ({ id }) => ask(id ?? 'personal'),
     read_antigravity_usage: () => ask('agy'),
-    set_local_api: ({ enabled }) => (enabled ? 47615 : null),
+    set_local_api: ({ enabled }) => {
+      if (localStorage.getItem('port-taken')) throw 'Could not listen on 127.0.0.1:47615';
+      return enabled ? 47615 : null;
+    },
   });
 }
 
@@ -223,6 +226,17 @@ try {
   assert.equal(await page.locator('#winPinBtn').getAttribute('aria-pressed'), 'true');
   for (const [id, on] of [['fableToggle', false], ['combineToggle', true], ['antigravityToggle', true]]) assert.equal(await page.locator(`#${id}`).isChecked(), on);
   assert.equal(await saved('codex-usage-enabled'), 'false'); // the file decides, and it says "enabled": false
+
+  // A Local API that cannot start says so, and the next start tries again.
+  await page.evaluate(() => localStorage.setItem('port-taken', '1'));
+  await page.reload();
+  await settle();
+  assert.equal(await page.locator('#localApiToggle').isChecked(), false);
+  assert.match(await page.locator('#localApiHelp').textContent(), /^Could not listen/);
+  await page.evaluate(() => localStorage.removeItem('port-taken'));
+  await page.reload();
+  await settle();
+  assert.deepEqual(await invoked('set_local_api'), [{ enabled: true }]);
 
   // Sizes: the usual rows fit the default window, and the smallest window
   // shows Settings without scrolling sideways.

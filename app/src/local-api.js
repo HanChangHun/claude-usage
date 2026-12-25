@@ -23,8 +23,8 @@ export async function initLocalApi() {
       localStorage.setItem(STORAGE_KEY, String(enabled));
       show(enabled && port ? `Serving read-only usage at http://127.0.0.1:${port}/v1/usage` : idleText);
     } catch (error) {
+      // The saved choice stays, so the next start tries again.
       toggle.checked = false;
-      localStorage.setItem(STORAGE_KEY, 'false');
       show(typeof error === 'string' ? error : 'Could not start the local API.', 'error');
     } finally {
       busy = false;
