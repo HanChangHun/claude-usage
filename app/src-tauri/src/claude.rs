@@ -511,6 +511,14 @@ mod tests {
             _ => ("403 Forbidden", "{}"),
         });
         let session = Mutex::new(Session::default());
+        // It worked a moment ago. Its plan is not the plan of the next one.
+        let account = Account {
+            email: Some("me@example.com".into()),
+            plan: Some("Pro".into()),
+            org: "0a".into(),
+            asked_ms: now_ms(),
+        };
+        lock(&session).accept("0a", Some(account));
         assert!(matches!(read(&base, &session, 0), Err(Failure::Auth(_))));
         for _ in 0..2 {
             let reading = read(&base, &session, 0).unwrap().unwrap();
