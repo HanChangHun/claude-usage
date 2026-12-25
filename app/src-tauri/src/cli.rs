@@ -191,15 +191,23 @@ fn http_get(port: u16, path: &str, timeout: Duration) -> Result<Answer, GetError
     parse_answer(port, &String::from_utf8_lossy(&raw)).ok_or(GetError::Unreachable)
 }
 
-/// Every answer of the widget is a JSON object. Anything else comes from
-/// another program that has the port by now.
+/// `None` when another program has the port by now, which may answer in JSON
+/// too. The widget refuses a command of this client only for a wrong option.
 fn parse_answer(port: u16, text: &str) -> Option<Answer> {
     let (head, body) = text.split_once("\r\n\r\n")?;
-    Some(Answer {
+    let status = head.split(' ').nth(1)?.parse().ok()?;
+    let json: Value = serde_json::from_str(body).ok()?;
+    let has = |key: &str| json.get(key).is_some();
+    let from_widget = match status {
+        200 => has("app_version") || has("candidates"),
+        400 => has("error"),
+        _ => false,
+    };
+    from_widget.then(|| Answer {
         port,
-        status: head.split(' ').nth(1)?.parse().ok()?,
+        status,
         body: body.to_string(),
-        json: serde_json::from_str(body).ok().filter(Value::is_object)?,
+        json,
     })
 }
 
@@ -463,6 +471,8 @@ mod tests {
         assert!(candidate_ports(None).contains(&DEFAULT_PORT));
     }
 
+    const WIDGET: &str = "HTTP/1.1 200 OK\r\n\r\n{\"ok\": true, \"app_version\": \"1.0.0\"}";
+
     /// Answers one request on a free port with `response`.
     fn serve(response: &'static str) -> u16 {
         let server = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
@@ -477,22 +487,39 @@ mod tests {
 
     #[test]
     fn another_program_on_an_old_port_is_not_the_widget() {
-        let other = || serve("HTTP/1.1 404 Not Found\r\n\r\n<html></html>");
-        let widget = serve("HTTP/1.1 200 OK\r\n\r\n{\"ok\": true}");
         let timeout = Duration::from_secs(5);
-        let answer = ask(&[other(), widget], "/v1/health", timeout).ok().unwrap();
-        assert_eq!((answer.port, answer.status), (widget, 200));
-        assert!(matches!(
-            ask(&[other()], "/v1/health", timeout),
-            Err(GetError::Unreachable)
-        ));
+        for other in [
+            "HTTP/1.1 404 Not Found\r\n\r\n<html></html>",
+            "HTTP/1.1 404 Not Found\r\n\r\n{\"error\": \"not found\"}",
+            "HTTP/1.1 200 OK\r\n\r\n{\"status\": \"up\"}",
+        ] {
+            let widget = serve(WIDGET);
+            let answer = ask(&[serve(other), widget], "/v1/health", timeout)
+                .ok()
+                .unwrap();
+            assert_eq!((answer.port, answer.status), (widget, 200));
+            assert!(matches!(
+                ask(&[serve(other)], "/v1/health", timeout),
+                Err(GetError::Unreachable)
+            ));
+        }
+    }
+
+    #[test]
+    fn a_wrong_option_is_the_answer_of_the_widget() {
+        let port = serve("HTTP/1.1 400 Bad Request\r\n\r\n{\"error\": \"unknown provider\"}");
+        let answer = ask(&[port], "/v1/recommend?prefer=x", Duration::from_secs(5))
+            .ok()
+            .unwrap();
+        assert_eq!(answer.status, 400);
+        assert_eq!(answer.json["error"], "unknown provider");
     }
 
     #[test]
     fn a_silent_port_is_reported_only_when_nobody_answers() {
         let silent = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
         let silent_port = silent.local_addr().unwrap().port();
-        let widget = serve("HTTP/1.1 200 OK\r\n\r\n{\"ok\": true}");
+        let widget = serve(WIDGET);
         let timeout = Duration::from_millis(300);
         let answer = ask(&[silent_port, widget], "/v1/health", timeout)
             .ok()
