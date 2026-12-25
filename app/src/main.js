@@ -5,7 +5,7 @@ import { initAntigravity } from './antigravity.js';
 import { initCodex } from './codex.js';
 import { initLocalApi } from './local-api.js';
 import { renderAccount } from './account.js';
-import { COMBINE_KEY, SHOW_FABLE_KEY, isFableLimit, layoutLimits, readFlag, writeFlag } from './rows.js';
+import { COMBINE_KEY, SHOW_FABLE_KEY, isFable, layoutLimits, readFlag, writeFlag } from './rows.js';
 
 const { event, core } = window.__TAURI__;
 // Plugin imports (loaded dynamically; available because withGlobalTauri exposes them)
@@ -57,32 +57,13 @@ function clockIcon() {
   return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><polyline points="12 6.5 12 12 16 14"/></svg>`;
 }
 
-const LIMIT_DEFS = [
-  { key: 'five_hour',        label: 'Session (5h)' },
-  { key: 'seven_day',        label: 'Weekly' },
-  { key: 'seven_day_opus',   label: 'Opus weekly' },
-  { key: 'seven_day_sonnet', label: 'Sonnet weekly' },
-];
-
 function esc(s) {
   return String(s).replace(/[&<>"']/g, c =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
-// Labels for the `limits` array entries. Scoped entries carry the model name
-// (e.g. "Fable", "Opus") in scope.model.display_name, so new models show up
-// without a code change.
-function limitLabel(l) {
-  if (l.kind === 'session') return 'Session (5h)';
-  if (l.kind === 'weekly_all') return 'Weekly (all models)';
-  const scopeName = l.scope?.model?.display_name || l.scope?.surface?.display_name;
-  if (scopeName) return `${scopeName} weekly`;
-  if (l.group === 'weekly') return 'Weekly';
-  return l.kind || 'Limit';
-}
-
 function renderRow(label, limit) {
-  const pct = Math.max(0, Math.min(100, Number(limit.utilization) || 0));
+  const pct = Math.max(0, Math.min(100, Number(limit.used_percent) || 0));
   const resetAt = limit.resets_at ? new Date(limit.resets_at).getTime() : null;
   const cls = pctClass(pct);
   return `
@@ -101,7 +82,7 @@ function renderRow(label, limit) {
 const PAIR_TAGS = ['5h', '7d'];
 function renderPairRow(label, pair) {
   const parts = pair.map((limit, i) => {
-    const pct = Math.max(0, Math.min(100, Number(limit.utilization) || 0));
+    const pct = Math.max(0, Math.min(100, Number(limit.used_percent) || 0));
     const resetAt = limit.resets_at ? new Date(limit.resets_at).getTime() : null;
     return { tag: PAIR_TAGS[i], pct, cls: pctClass(pct), resetAt };
   });
@@ -145,36 +126,16 @@ function redrawLimits() {
   });
 }
 
-const CLAUDE_WINDOWS = { session: 'session', weekly_all: 'weekly', five_hour: 'session', seven_day: 'weekly' };
-
-function renderWidget({ data, extra_usage: extraUsage }) {
-  const widget = $('widget');
-  const items = [];
-  if (Array.isArray(data.limits) && data.limits.length > 0) {
-    const showFable = readFlag(SHOW_FABLE_KEY, true);
-    for (const l of data.limits) {
-      if (!l || typeof l.percent !== 'number') continue;
-      if (!showFable && isFableLimit(l)) continue;
-      items.push({ label: limitLabel(l), utilization: l.percent, resets_at: l.resets_at, window: CLAUDE_WINDOWS[l.kind] });
-    }
-  } else {
-    // Legacy shape: top-level five_hour / seven_day / seven_day_* objects.
-    for (const def of LIMIT_DEFS) {
-      const v = data[def.key];
-      if (v && typeof v.utilization === 'number') items.push({ ...v, label: def.label, window: CLAUDE_WINDOWS[def.key] });
-    }
-  }
-  const rows = items.length ? [renderLimits(items, 'Claude')] : [];
+function renderWidget({ windows, extra_usage: extraUsage }) {
+  const showFable = readFlag(SHOW_FABLE_KEY, true);
+  const rows = renderLimits(windows.filter(row => showFable || !isFable(row)), 'Claude');
   let extra = '';
   if (extraUsage?.enabled) {
     const { used_usd: used, monthly_limit_usd: limit } = extraUsage;
     extra = `<div class="tier"><span class="tier-label">Extra usage</span><strong>$${used.toFixed(2)}</strong>${limit == null ? '' : `<span class="tier-of">of $${limit.toFixed(2)}</span>`}</div>`;
   }
-  if (rows.length === 0) {
-    widget.innerHTML = `<div class="empty"><div class="empty-title">No limits reported</div><p class="empty-msg">The response didn't contain any quota fields.</p></div>`;
-  } else {
-    widget.innerHTML = rows.join('') + extra;
-  }
+  $('widget').innerHTML = rows ? rows + extra
+    : `<div class="empty"><div class="empty-title">No limits reported</div><p class="empty-msg">The response didn't contain any quota fields.</p></div>`;
 }
 
 // `detail` is the tooltip: a narrow window has no room for "Updated …" and

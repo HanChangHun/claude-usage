@@ -1,5 +1,5 @@
 import { seriesFor, nearestPoint, binSize, tickStep, boundaries, binRises } from './history-data.js';
-import { parseCodexConfig, codexAccounts, historyProvider } from './codex.js';
+import { accountLabel, parseCodexConfig, codexAccounts, historyProvider } from './codex.js';
 
 const $ = id => document.getElementById(id);
 const NS = 'http://www.w3.org/2000/svg';
@@ -190,7 +190,7 @@ async function refresh() {
     result.samples.forEach(sample => sample.windows.forEach(row => windows.set(row.id, row.label)));
     limit.replaceChildren(...Array.from(windows, ([id, label]) => {
       const option = document.createElement('option'); option.value = id;
-      option.textContent = isCodex() ? label.replace(/^Codex\b/, names[provider]) : label;
+      option.textContent = isCodex() ? accountLabel(label, names[provider]) : label;
       return option;
     }));
     const fallback = provider === 'claude' ? 'weekly_all' : 'weekly';

@@ -1,45 +1,5 @@
 const STORAGE_KEY = 'antigravity-usage-enabled';
 
-const WINDOWS = [
-  { key: '5h', label: 'Gemini session (5h)', window: 'session' },
-  { key: 'weekly', label: 'Gemini weekly', window: 'weekly' },
-];
-
-function normalizeResetAt(value) {
-  if (typeof value !== 'string' || !value.trim()) return null;
-  const ms = Date.parse(value);
-  // agy reports Unix epoch (1970-01-01T00:00:00Z) when a quota window has not started.
-  if (!Number.isFinite(ms) || ms <= 86_400_000) return null;
-  return new Date(ms).toISOString();
-}
-
-function isGeminiGroup(group) {
-  const name = typeof group?.name === 'string' ? group.name : '';
-  if (/gemini/i.test(name)) return true;
-  const buckets = Array.isArray(group?.buckets) ? group.buckets : [];
-  return buckets.some(bucket => String(bucket?.id || '').toLowerCase().startsWith('gemini-'));
-}
-
-export function antigravityLimits(usage) {
-  const groups = Array.isArray(usage?.groups) ? usage.groups : [];
-  const gemini = groups.find(isGeminiGroup);
-  if (!gemini || !Array.isArray(gemini.buckets)) return [];
-  const buckets = gemini.buckets.filter(bucket => Number.isFinite(bucket?.remainingFraction));
-  return WINDOWS.flatMap(({ key, label, window }) => {
-    const bucket = buckets.find(
-      item => String(item?.window || '').trim().toLowerCase() === key
-    );
-    if (!bucket) return [];
-    const remaining = Math.max(0, Math.min(1, bucket.remainingFraction));
-    return [{
-      label,
-      window,
-      utilization: (1 - remaining) * 100,
-      resets_at: normalizeResetAt(bucket.resetTime),
-    }];
-  });
-}
-
 export async function initAntigravity({ fillLimits }) {
   const get = id => document.getElementById(id);
   const toggle = get('antigravityToggle');
@@ -67,7 +27,7 @@ export async function initAntigravity({ fillLimits }) {
     try {
       const usage = await window.__TAURI__.core.invoke('read_antigravity_usage', { manual });
       if (!enabled || requestGeneration !== generation) return;
-      const limits = antigravityLimits(usage);
+      const limits = usage.windows;
       fillLimits(rows, limits, 'Gemini');
       status.classList.toggle('hidden', limits.length > 0);
       status.textContent = 'No Antigravity limits reported. Check your Google login in agy, then use the top refresh button.';

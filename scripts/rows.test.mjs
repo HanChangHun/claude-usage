@@ -1,12 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isFableLimit, layoutLimits } from '../app/src/rows.js';
-import { antigravityLimits } from '../app/src/antigravity.js';
-import { codexLimits } from '../app/src/codex.js';
+import { isFable, layoutLimits } from '../app/src/rows.js';
 
-const session = { label: 'Session (5h)', utilization: 4, resets_at: null, window: 'session' };
-const weekly = { label: 'Weekly (all models)', utilization: 94, resets_at: null, window: 'weekly' };
-const fable = { label: 'Fable weekly', utilization: 0, resets_at: null };
+const session = { id: 'session', label: 'Session (5h)', used_percent: 4, resets_at: null };
+const weekly = { id: 'weekly_all', label: 'Weekly (all models)', used_percent: 94, resets_at: null };
+const fable = { id: 'weekly_scoped:fable', label: 'Fable weekly', used_percent: 0, resets_at: null, model: 'Fable' };
 
 test('combining puts 5h and weekly into one row and keeps other rows in place', () => {
   assert.deepEqual(layoutLimits([session, weekly, fable], 'Claude', true), [
@@ -26,25 +24,14 @@ test('rows stay separate when combining is off or a window is missing', () => {
   assert.deepEqual(layoutLimits([], 'Claude', true), []);
 });
 
-test('Codex and Gemini rows carry their window kind', () => {
-  const codex = codexLimits({
-    rateLimits: {
-      primary: { usedPercent: 12, windowDurationMins: 300, resetsAt: 1 },
-      secondary: { usedPercent: 29, windowDurationMins: 10080, resetsAt: 2 },
-    },
-  }, 'Codex Team');
-  assert.deepEqual(codex.map(row => row.window), ['session', 'weekly']);
-  assert.equal(layoutLimits(codex, 'Codex Team', true)[0].label, 'Codex Team');
-
-  const gemini = antigravityLimits({ groups: [{ name: 'Gemini Models', buckets: [
-    { window: 'weekly', remainingFraction: 0.25 },
-    { window: '5h', remainingFraction: 0.48 },
-  ] }] });
-  assert.deepEqual(gemini.map(row => [row.window, Math.round(row.utilization)]), [['session', 52], ['weekly', 75]]);
+test('Codex and Gemini call their weekly row "weekly"', () => {
+  const codexWeekly = { ...weekly, id: 'weekly' };
+  assert.deepEqual(layoutLimits([session, codexWeekly], 'Codex Team', true),
+    [{ label: 'Codex Team', pair: [session, codexWeekly] }]);
 });
 
 test('only the Fable model limit counts as Fable weekly', () => {
-  assert.equal(isFableLimit({ scope: { model: { display_name: 'Fable' } } }), true);
-  assert.equal(isFableLimit({ scope: { model: { display_name: 'Opus' } } }), false);
-  assert.equal(isFableLimit({ kind: 'weekly_all' }), false);
+  assert.equal(isFable(fable), true);
+  assert.equal(isFable({ ...fable, model: 'Opus' }), false);
+  assert.equal(isFable(weekly), false);
 });

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseCodexConfig, codexAccounts, codexLimits, historyProvider, newAccountId } from '../app/src/codex.js';
+import { accountLabel, parseCodexConfig, codexAccounts, historyProvider, newAccountId } from '../app/src/codex.js';
 
 test('hand-written codex-accounts.json lists Personal and any other accounts', () => {
   const config = parseCodexConfig(`\uFEFF{
@@ -92,14 +92,9 @@ test('other accounts are queried only when they have a folder; Personal is prima
 });
 
 test('each account labels its rows with its own name', () => {
-  const usage = { rateLimits: { limitId: 'codex',
-    primary: { usedPercent: 12, windowDurationMins: 300, resetsAt: null },
-    secondary: { usedPercent: 88, windowDurationMins: 10080, resetsAt: null } } };
-  assert.deepEqual(codexLimits(usage, 'Codex Team').map(limit => limit.label),
-    ['Codex Team session (5h)', 'Codex Team weekly']);
-  assert.deepEqual(codexLimits(usage).map(limit => limit.label), ['Codex session (5h)', 'Codex weekly']);
+  assert.equal(accountLabel('Codex session (5h)', 'Codex Team'), 'Codex Team session (5h)');
+  assert.equal(accountLabel('Codex weekly', "$& $'"), "$& $' weekly");
 });
-
 
 test('Personal ID is reserved and stable IDs survive label/order changes', () => {
   const first = parseCodexConfig(JSON.stringify({ others: [

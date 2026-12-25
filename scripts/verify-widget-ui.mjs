@@ -30,19 +30,18 @@ function setup() {
   });
 }
 
-const claude = (limits, extra_usage = null) => ({ ts: NOW, account: { email: 'a@example.com', plan: 'claude_max' }, data: { limits }, extra_usage });
+// Rows as the backend makes them.
+const row = (id, label, used_percent, resets_at = null, model) => ({ id, label, used_percent, resets_at, model });
+const claude = (windows, extra_usage = null) => ({ ts: NOW, account: { email: 'a@example.com', plan: 'claude_max' }, windows, extra_usage });
 const claudeLimits = [
-  { kind: 'session', percent: 38, resets_at: later(2.5) },
-  { kind: 'weekly_all', percent: 72, resets_at: later(75) },
-  { kind: 'weekly_scoped', percent: 95.6, resets_at: null, scope: { model: { display_name: 'Fable' } } },
-  { kind: 'weekly_scoped', percent: 0, resets_at: null, scope: { surface: { display_name: '<i>x' } } },
+  row('session', 'Session (5h)', 38, later(2.5)),
+  row('weekly_all', 'Weekly (all models)', 72, later(75)),
+  row('weekly_scoped:fable', 'Fable weekly', 95.6, null, 'Fable'),
+  row('weekly_scoped:i_x', '<i>x weekly', 0),
 ];
-const codex = used => ({ account: { email: `${used}@example.com`, planType: 'plus' }, rateLimits: { limitId: 'codex',
-  primary: { usedPercent: used, windowDurationMins: 300, resetsAt: Date.parse(later(3)) / 1000 },
-  secondary: { usedPercent: used + 30, windowDurationMins: 10080, resetsAt: Date.parse(later(90)) / 1000 } } });
-const agy = left => ({ groups: [{ name: 'Gemini Models', buckets: [
-  { window: '5h', remainingFraction: left, resetTime: later(4) },
-  { window: 'weekly', remainingFraction: left / 2, resetTime: '1970-01-01T00:00:00Z' }] }] });
+const codex = used => ({ account: { email: `${used}@example.com`, planType: 'plus' }, windows: [
+  row('session', 'Codex session (5h)', used, later(3)), row('weekly', 'Codex weekly', used + 30, later(90))] });
+const agy = used => ({ windows: [row('session', 'Gemini session (5h)', used, later(4)), row('weekly', 'Gemini weekly', used + 45)] });
 
 try {
   const page = await newPage({ width: 440, height: 420 }, setup);
@@ -93,10 +92,7 @@ try {
   await emit('usage-update', claude(claudeLimits, { enabled: true, used_usd: 12.5, monthly_limit_usd: null }));
   assert.deepEqual(await texts('#widget .tier'), ['Extra usage $12.50']);
 
-  // An older answer without the `limits` list, and one without any quota.
-  await emit('usage-update', { ts: NOW, data: { five_hour: { utilization: 5, resets_at: null }, seven_day: { utilization: 6, resets_at: null }, seven_day_opus: { utilization: 7, resets_at: null } } });
-  assert.deepEqual(await rows('widget'), ['Session (5h) 5%', 'Weekly 6%', 'Opus weekly 7%']);
-  await emit('usage-update', { ts: NOW, data: {} });
+  await emit('usage-update', claude([]));
   assert.equal(await page.locator('.empty-title').textContent(), 'No limits reported');
 
   // Codex: two accounts answer in any order, each under its own name.
@@ -111,9 +107,8 @@ try {
   assert.deepEqual((await invoked('read_codex_usage')).map(({ home, primary, id }) => [home, primary, id]),
     [[null, true, null], ['~\\.codex-team', false, 'team']]);
 
-  // Antigravity: the epoch stands for a window that has not started.
   await click('antigravityToggle');
-  await answer('agy', agy(0.9));
+  await answer('agy', agy(10));
   const agyRows = ['Gemini session (5h) 10% 4h 0m', 'Gemini weekly 55%'];
   assert.deepEqual(await rows('antigravitySection'), agyRows);
 
@@ -149,8 +144,8 @@ try {
   await emit('codex-refresh');
   await emit('antigravity-refresh', false);
   await fail('team', { code: 1 });
-  await answer('personal', { account: null, rateLimits: null });
-  await answer('agy', { groups: [] });
+  await answer('personal', { account: null, windows: [] });
+  await answer('agy', { windows: [] });
   assert.match((await problems('codexSection')).join('|'), /^Codex: No Codex limits reported\..*\|Codex <b>Team: Could not refresh Codex\. Please retry\.$/);
   assert.match((await problems('antigravitySection')).join('|'), /^No Antigravity limits reported\./);
 
@@ -161,13 +156,13 @@ try {
   await click('antigravityToggle');
   await answer('personal', codex(1));
   await answer('team', codex(2));
-  await answer('agy', agy(0.1));
+  await answer('agy', agy(90));
   assert.deepEqual([await rows('codexSection'), await rows('antigravitySection')], [[], []]);
   await click('codexToggle');
   await click('antigravityToggle');
   await answer('personal', codex(17));
   await answer('team', codex(40));
-  await answer('agy', agy(0.9));
+  await answer('agy', agy(10));
   assert.deepEqual([await rows('codexSection'), await rows('antigravitySection')], [codexRows, agyRows]);
 
   // codex-accounts.json edited by hand, then broken.
@@ -244,7 +239,7 @@ try {
   await click('combineToggle');
   await click('antigravityToggle');
   await emit('usage-update', claude(claudeLimits.slice(0, 3)));
-  await answer('personal', { account: null, rateLimits: { primary: codex(17).rateLimits.secondary } });
+  await answer('personal', { account: null, windows: codex(17).windows.slice(1) });
   assert.equal(await page.evaluate(() => { const area = document.querySelector('.usage-content'); return area.scrollHeight <= area.clientHeight; }), true);
   await page.setViewportSize({ width: 300, height: 180 });
   await page.getByRole('button', { name: 'Settings', exact: true }).click();

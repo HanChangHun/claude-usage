@@ -1,14 +1,5 @@
 import { renderAccount } from './account.js';
 
-// Codex reports up to two windows per bucket: a 5-hour session window (Plus
-// and similar plans) and the 7-day weekly window. A row is shown only for a
-// window the account actually reports, so plans without a session limit keep
-// the single weekly row.
-const WINDOWS = [
-  { minutes: 300, label: 'session (5h)', window: 'session' },
-  { minutes: 10080, label: 'weekly', window: 'weekly' },
-];
-
 // The widget tracks one ChatGPT login per Codex home folder (CODEX_HOME).
 // Personal is always shown; an empty home means the default Codex login. Any
 // number of other accounts follow in their listed order, each off while its
@@ -25,24 +16,6 @@ const PERSONAL_LABEL = 'Codex';
 const ID = /^[a-z0-9]{1,16}$/;
 // A list saved by v0.6.1 in browser storage moves to the file on first launch.
 const LEGACY_ACCOUNTS_KEY = 'codex-usage-accounts';
-
-export function codexLimits(usage, name = 'Codex') {
-  const bucket = usage.rateLimitsByLimitId == null
-    ? usage.rateLimits
-    : usage.rateLimitsByLimitId.codex;
-  if (!bucket || (bucket.limitId && bucket.limitId !== 'codex')) return [];
-  const windows = [bucket.primary, bucket.secondary]
-    .filter(window => Number.isFinite(window?.usedPercent));
-  return WINDOWS.flatMap(({ minutes, label, window: kind }) => {
-    const window = windows.find(window => window.windowDurationMins === minutes);
-    return window ? [{
-      label: `${name} ${label}`,
-      window: kind,
-      utilization: Math.max(0, Math.min(100, window.usedPercent)),
-      resets_at: window.resetsAt == null ? null : new Date(window.resetsAt * 1000).toISOString(),
-    }] : [];
-  });
-}
 
 const trimmed = value => (typeof value === 'string' ? value.trim() : '');
 const isObject = value => value != null && typeof value === 'object' && !Array.isArray(value);
@@ -137,6 +110,9 @@ export function codexAccounts({ personal, others }) {
       .map(other => ({ key: other.id, name: other.label, home: other.home, primary: false })),
   ];
 }
+
+// The backend calls every account "Codex"; its rows show the account's name.
+export const accountLabel = (label, name) => label.replace(/^Codex\b/, () => name);
 
 // The usage history provider for one account.
 export const historyProvider = key => (key === 'personal' ? 'codex' : `codex_${key}`);
@@ -329,7 +305,7 @@ export async function initCodex({ fillLimits }) {
       });
       if (!enabled || requestGeneration !== generation) return;
       line.innerHTML = renderAccount(usage.account, account.name);
-      const limits = codexLimits(usage, account.name);
+      const limits = usage.windows.map(row => ({ ...row, label: accountLabel(row.label, account.name) }));
       fillLimits(rows, limits, account.name);
       status.classList.toggle('hidden', limits.length > 0);
       status.textContent = `${prefix}No Codex limits reported. Check this ChatGPT login in Codex CLI, then use the top refresh button.`;

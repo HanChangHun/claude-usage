@@ -17,25 +17,22 @@ export function writeFlag(key, value) {
   try { localStorage.setItem(key, String(value)); } catch { /* keep the in-memory choice */ }
 }
 
-// Items are { label, utilization, resets_at, window } where window is
-// 'session' (5 hours), 'weekly' (7 days) or absent for any other limit.
-// When `combine` is on and both windows are present, they become one item
-// { label: name, pair: [session, weekly] } at the first of their positions.
-// Every other item keeps its place, so per-model limits stay separate rows.
-export function layoutLimits(items, name, combine) {
-  if (!combine) return items;
-  const session = items.findIndex(item => item.window === 'session');
-  const weekly = items.findIndex(item => item.window === 'weekly');
-  if (session < 0 || weekly < 0) return items;
+// Takes the rows that the backend makes for the widget, the Local API and the
+// usage history alike. When `combine` is on and both the 5-hour and the weekly
+// row are present, they become one item { label: name, pair: [session, weekly] }
+// at the first of their positions. Every other row keeps its place, so
+// per-model limits stay separate rows.
+export function layoutLimits(rows, name, combine) {
+  if (!combine) return rows;
+  const session = rows.findIndex(row => row.id === 'session');
+  const weekly = rows.findIndex(row => row.id === 'weekly' || row.id === 'weekly_all');
+  if (session < 0 || weekly < 0) return rows;
   const first = Math.min(session, weekly);
-  const pair = { label: name, pair: [items[session], items[weekly]] };
-  return items.flatMap((item, index) => {
+  const pair = { label: name, pair: [rows[session], rows[weekly]] };
+  return rows.flatMap((row, index) => {
     if (index === first) return [pair];
-    return index === session || index === weekly ? [] : [item];
+    return index === session || index === weekly ? [] : [row];
   });
 }
 
-// Claude reports per-model weekly limits with the model name in the scope.
-export function isFableLimit(limit) {
-  return /\bfable\b/i.test(limit?.scope?.model?.display_name || '');
-}
+export const isFable = row => /\bfable\b/i.test(row.model ?? '');
