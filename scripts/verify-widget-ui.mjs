@@ -27,7 +27,7 @@ function setup() {
   });
 }
 
-const claude = (limits, extra_usage) => ({ ts: NOW, account: { email: 'a@example.com', plan: 'claude_max' }, data: { limits, extra_usage } });
+const claude = (limits, extra_usage = null) => ({ ts: NOW, account: { email: 'a@example.com', plan: 'claude_max' }, data: { limits }, extra_usage });
 const claudeLimits = [
   { kind: 'session', percent: 38, resets_at: later(2.5) },
   { kind: 'weekly_all', percent: 72, resets_at: later(75) },
@@ -78,7 +78,7 @@ try {
   assert.equal((await invoked('open_login')).length, 1);
 
   // Claude rows with their labels, levels and countdowns.
-  await emit('usage-update', claude(claudeLimits, { is_enabled: true, used_credits: 1250, monthly_limit: 5000 }));
+  await emit('usage-update', claude(claudeLimits, { enabled: true, used_usd: 12.5, monthly_limit_usd: 50 }));
   const claudeRows = ['Session (5h) 38% 2h 30m', 'Weekly (all models) 72% 3d 3h', 'Fable weekly 96%', '<i>x weekly 0%'];
   assert.deepEqual(await rows('widget'), claudeRows);
   assert.deepEqual(await page.locator('#widget .pct').evaluateAll(all => all.map(element => element.classList[1])), [undefined, 'warn', 'crit', 'zero']);
@@ -87,6 +87,8 @@ try {
   assert.deepEqual(await badge(), ['fresh', 'Updated just now']);
   assert.equal(await page.locator('#claudeAccount').textContent(), 'Claude · Maxa@example.com');
   await shot('claude');
+  await emit('usage-update', claude(claudeLimits, { enabled: true, used_usd: 12.5, monthly_limit_usd: null }));
+  assert.deepEqual(await texts('#widget .tier'), ['Extra usage $12.50']);
 
   // An older answer without the `limits` list, and one without any quota.
   await emit('usage-update', { ts: NOW, data: { five_hour: { utilization: 5, resets_at: null }, seven_day: { utilization: 6, resets_at: null }, seven_day_opus: { utilization: 7, resets_at: null } } });

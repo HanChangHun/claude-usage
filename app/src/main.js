@@ -147,7 +147,7 @@ function redrawLimits() {
 
 const CLAUDE_WINDOWS = { session: 'session', weekly_all: 'weekly', five_hour: 'session', seven_day: 'weekly' };
 
-function renderWidget({ data }) {
+function renderWidget({ data, extra_usage: extraUsage }) {
   const widget = $('widget');
   const items = [];
   if (Array.isArray(data.limits) && data.limits.length > 0) {
@@ -166,10 +166,9 @@ function renderWidget({ data }) {
   }
   const rows = items.length ? [renderLimits(items, 'Claude')] : [];
   let extra = '';
-  if (data.extra_usage?.is_enabled) {
-    const used = Number(data.extra_usage.used_credits) || 0;
-    const lim = Number(data.extra_usage.monthly_limit) || 0;
-    extra = `<div class="tier"><span class="tier-label">Extra usage</span><strong>$${(used/100).toFixed(2)}</strong><span class="tier-of">of $${(lim/100).toFixed(2)}</span></div>`;
+  if (extraUsage?.enabled) {
+    const { used_usd: used, monthly_limit_usd: limit } = extraUsage;
+    extra = `<div class="tier"><span class="tier-label">Extra usage</span><strong>$${used.toFixed(2)}</strong>${limit == null ? '' : `<span class="tier-of">of $${limit.toFixed(2)}</span>`}</div>`;
   }
   if (rows.length === 0) {
     widget.innerHTML = `<div class="empty"><div class="empty-title">No limits reported</div><p class="empty-msg">The response didn't contain any quota fields.</p></div>`;
