@@ -16,7 +16,7 @@ const processApi = window.__TAURI__.process;
 const $ = (id) => document.getElementById(id);
 
 let lastPayload = null;
-let statusState = null; // last backend status: null | 'logged_in' | 'logged_out' | 'error'
+let statusState = null; // last failed read: 'logged_out' | 'error', null after a good one
 let inFlightRefresh = false;
 let refreshTimeoutId = null;
 
