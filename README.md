@@ -33,6 +33,8 @@ Versions up to 0.4.5 were an MSI for the whole PC. If you still have one, uninst
 
 The app checks GitHub Releases at startup and once a day. When a new version is available, a bar at the top offers **Install & restart**. Nothing is downloaded or installed until you click it. The app verifies the signature of the download before it installs the update, and no admin prompt appears.
 
+The signing key changed in 0.4.12, so versions up to 0.4.11 cannot install newer updates. Run the current setup file once; after that, updates work in the app again.
+
 ## Sign in with email
 
 1. Click **Sign in to claude.ai** in the widget if the sign-in window is not open yet. On the first start the button appears after about ten seconds.
