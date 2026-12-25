@@ -12,7 +12,7 @@ const output = process.env.HISTORY_UI_OUTPUT || path.join(os.tmpdir(), 'claude-u
 await mkdir(output, { recursive: true });
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH || undefined });
 try {
-  const context = await browser.newContext({ viewport: { width: 920, height: 640 } });
+  const context = await browser.newContext({ viewport: { width: 920, height: 720 } });
   await context.route('**/*', async route => {
     const url = new URL(route.request().url());
     if (url.hostname !== 'history.test') return route.abort();
