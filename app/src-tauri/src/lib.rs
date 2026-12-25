@@ -524,6 +524,12 @@ fn is_valid_org_id(v: &str) -> bool {
     !v.is_empty() && v.len() <= 40 && v.chars().all(|c| c.is_ascii_hexdigit() || c == '-')
 }
 
+/// The address holds the organization ID, and the local API returns this text
+/// to scripts and agents.
+fn network_error(e: reqwest::Error) -> String {
+    format!("network: {}", e.without_url())
+}
+
 enum OrgLookup {
     Found(String),
     AuthFailure(String),
@@ -542,7 +548,7 @@ async fn discover_org_id(cookie_header: &str) -> OrgLookup {
         .await;
     let r = match resp {
         Ok(r) => r,
-        Err(e) => return OrgLookup::Error(format!("network: {}", e)),
+        Err(e) => return OrgLookup::Error(network_error(e)),
     };
     let status = r.status();
     if status == 401 || status == 403 {
@@ -750,7 +756,7 @@ async fn fetch_usage(app: &AppHandle, from_poll: bool) {
             }
         }
         Err(e) => {
-            emit_status(app, "error", Some(format!("network: {}", e)));
+            emit_status(app, "error", Some(network_error(e)));
         }
     }
 }
@@ -784,5 +790,18 @@ mod tests {
         // that Windows has dropped.
         assert!(!include_str!("../Cargo.lock").contains("\"webpki-roots\""));
         http_client();
+    }
+
+    #[test]
+    fn network_errors_do_not_name_the_organization() {
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = server.local_addr().unwrap();
+        let url = format!("http://{address}/api/organizations/0a1b-2c3d/usage");
+        std::thread::spawn(move || drop(server.accept()));
+        let request = async { http_client().get(url).send().await };
+        let error = tauri::async_runtime::block_on(request).unwrap_err();
+        assert!(error.to_string().contains("0a1b-2c3d"));
+        let message = network_error(error);
+        assert!(message.starts_with("network: ") && !message.contains("0a1b-2c3d"));
     }
 }
