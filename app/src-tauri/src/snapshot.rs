@@ -74,7 +74,8 @@ pub struct Window {
 pub struct ExtraUsage {
     pub enabled: bool,
     pub used_usd: f64,
-    pub monthly_limit_usd: f64,
+    /// `None` when claude.ai reports no monthly limit.
+    pub monthly_limit_usd: Option<f64>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -448,11 +449,11 @@ pub fn claude_extra_usage(data: &Value) -> Option<ExtraUsage> {
     if extra.get("is_enabled").and_then(Value::as_bool) != Some(true) {
         return None;
     }
-    let cents = |key: &str| extra.get(key).and_then(Value::as_f64).unwrap_or(0.0) / 100.0;
+    let usd = |key: &str| Some(extra.get(key)?.as_f64()? / 100.0);
     Some(ExtraUsage {
         enabled: true,
-        used_usd: cents("used_credits"),
-        monthly_limit_usd: cents("monthly_limit"),
+        used_usd: usd("used_credits").unwrap_or(0.0),
+        monthly_limit_usd: usd("monthly_limit"),
     })
 }
 
@@ -563,7 +564,10 @@ mod tests {
         assert_eq!(rows[2].resets_at, None);
         let extra = claude_extra_usage(&data).unwrap();
         assert!((extra.used_usd - 1.23).abs() < 1e-9);
-        assert!((extra.monthly_limit_usd - 50.0).abs() < 1e-9);
+        assert_eq!(extra.monthly_limit_usd, Some(50.0));
+        let unlimited = json!({"extra_usage": {"is_enabled": true, "used_credits": 1250, "monthly_limit": null}});
+        let extra = claude_extra_usage(&unlimited).unwrap();
+        assert_eq!((extra.used_usd, extra.monthly_limit_usd), (12.5, None));
     }
 
     #[test]

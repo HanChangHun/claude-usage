@@ -289,11 +289,14 @@ fn render_usage(v: &Value) -> String {
             out.push_str(&format!("  {label:<24}{:>4.0}%{reset}\n", used));
         }
         if let Some(extra) = p.get("extra_usage").filter(|e| e.is_object()) {
+            let limit = extra["monthly_limit_usd"]
+                .as_f64()
+                .map(|v| format!(" of ${v:.2}"))
+                .unwrap_or_default();
             out.push_str(&format!(
-                "  {:<24}${:.2} of ${:.2}\n",
+                "  {:<24}${:.2}{limit}\n",
                 "Extra usage",
-                extra["used_usd"].as_f64().unwrap_or(0.0),
-                extra["monthly_limit_usd"].as_f64().unwrap_or(0.0)
+                extra["used_usd"].as_f64().unwrap_or(0.0)
             ));
         }
     }
@@ -503,7 +506,7 @@ mod tests {
 
     #[test]
     fn renders_a_readable_summary() {
-        let v = serde_json::json!({
+        let mut v = serde_json::json!({
             "providers": {
                 "claude": {"status": "ok", "age_seconds": 12, "plan": "claude_max_20x", "message": null,
                     "windows": [{"label": "Session (5h)", "used_percent": 41.4, "resets_in_seconds": 7380}],
@@ -519,5 +522,7 @@ mod tests {
         assert!(text.contains("Codex - disabled (enable it in the widget's Settings)"));
         assert!(text.contains("  ! agy missing"));
         assert_eq!(fmt_duration(3 * 86_400 + 4 * 3600 + 5), "3d 4h");
+        v["providers"]["claude"]["extra_usage"]["monthly_limit_usd"] = Value::Null;
+        assert!(render_usage(&v).contains("$1.50\n"));
     }
 }
