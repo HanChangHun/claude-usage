@@ -326,11 +326,7 @@ pub fn parse_options(query: &[(String, String)]) -> Result<(Options, bool), Stri
         }
     }
     for (provider, value) in overrides {
-        let i = Provider::ALL
-            .iter()
-            .position(|p| *p == provider)
-            .unwrap_or(0);
-        opts.max_used[i] = value;
+        opts.max_used[provider.index()] = value;
     }
     Ok((opts, refresh))
 }
@@ -378,9 +374,9 @@ fn options_json(opts: &Options) -> Value {
     json!({
         "prefer": opts.prefer.iter().map(|p| p.key()).collect::<Vec<_>>(),
         "max_used": {
-            "claude": opts.max_used[0],
-            "codex": opts.max_used[1],
-            "antigravity": opts.max_used[2],
+            "claude": opts.max_used[Provider::Claude.index()],
+            "codex": opts.max_used[Provider::Codex.index()],
+            "antigravity": opts.max_used[Provider::Antigravity.index()],
         },
         "claude_model": opts.claude_model,
         "max_age": opts.max_age_secs,

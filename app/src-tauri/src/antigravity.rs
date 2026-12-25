@@ -398,7 +398,7 @@ async fn read_usage(last: &mut Option<Reading>, manual: bool) -> Result<Usage, A
 /// Usage history keeps only fresh agy readings, never the cached one.
 fn record_history(reading: &Reading) {
     match &reading.result {
-        Ok(usage) if snapshot::current()[2].status != Status::Disabled => {
+        Ok(usage) if snapshot::state(Provider::Antigravity).status != Status::Disabled => {
             let identity = format!("agy-{}", LOGIN_EPOCH.load(Ordering::SeqCst));
             crate::history::record(
                 "antigravity",

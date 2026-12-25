@@ -40,7 +40,8 @@ impl Provider {
             .find(|p| p.key().eq_ignore_ascii_case(value.trim()))
     }
 
-    fn index(self) -> usize {
+    /// The place in arrays with one entry per provider, as in `ALL`.
+    pub fn index(self) -> usize {
         self as usize
     }
 }
@@ -169,14 +170,12 @@ fn update(provider: Provider, f: impl FnOnce(&mut ProviderState)) {
 }
 
 pub fn current() -> [ProviderState; 3] {
-    match store().lock() {
-        Ok(all) => all.clone(),
-        Err(poisoned) => poisoned.into_inner().clone(),
-    }
+    store().lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
 pub fn state(provider: Provider) -> ProviderState {
-    current()[provider.index()].clone()
+    let all = store().lock().unwrap_or_else(|e| e.into_inner());
+    all[provider.index()].clone()
 }
 
 /// When each provider last answered a refresh: with new rows, a reading used
@@ -227,45 +226,57 @@ pub struct CodexBinding {
     pub initial: Status,
 }
 
+struct CodexAccount {
+    binding: CodexBinding,
+    /// New for every binding, so an answer for an earlier one is not accepted.
+    serial: u64,
+    state: ProviderState,
+}
+
 #[derive(Default)]
 struct CodexAccounts {
     serial: u64,
-    entries: BTreeMap<String, (CodexBinding, u64, ProviderState)>,
+    entries: BTreeMap<String, CodexAccount>,
 }
 
 impl CodexAccounts {
     fn sync(&mut self, bindings: Vec<CodexBinding>) {
         let mut old = std::mem::take(&mut self.entries);
         for binding in bindings {
-            let prior = old.remove(&binding.id).filter(|(b, _, _)| b == &binding);
-            let entry = prior.unwrap_or_else(|| {
+            let id = binding.id.clone();
+            let prior = old.remove(&id).filter(|a| a.binding == binding);
+            let account = prior.unwrap_or_else(|| {
                 self.serial += 1;
-                let state = ProviderState::new(binding.initial);
-                (binding.clone(), self.serial, state)
+                CodexAccount {
+                    state: ProviderState::new(binding.initial),
+                    serial: self.serial,
+                    binding,
+                }
             });
-            self.entries.insert(binding.id.clone(), entry);
+            self.entries.insert(id, account);
         }
     }
 
     fn ticket(&self, id: &str, home: &str) -> Option<u64> {
-        let (binding, serial, _) = self.entries.get(id)?;
-        (binding.home == home.trim() && binding.initial == Status::Pending).then_some(*serial)
+        let account = self.entries.get(id)?;
+        (account.binding.home == home.trim() && account.binding.initial == Status::Pending)
+            .then_some(account.serial)
     }
 
     fn finish(&mut self, id: &str, serial: u64, state: ProviderState) -> bool {
-        if let Some((_, active, stored)) = self.entries.get_mut(id) {
-            if *active == serial {
-                *stored = state;
-                return true;
+        match self.entries.get_mut(id) {
+            Some(account) if account.serial == serial => {
+                account.state = state;
+                true
             }
+            _ => false,
         }
-        false
     }
 
     fn personal(&self) -> ProviderState {
         self.entries
             .get("personal")
-            .map(|(_, _, s)| s.clone())
+            .map(|a| a.state.clone())
             .unwrap_or_else(|| ProviderState::new(Status::Pending))
     }
 }
@@ -317,12 +328,12 @@ pub fn finish_codex(
 pub fn usage_view(now_ms: i64) -> SnapshotView {
     let accounts = codex_accounts().lock().unwrap_or_else(|e| e.into_inner());
     let mut states = current();
-    states[1] = accounts.personal();
+    states[Provider::Codex.index()] = accounts.personal();
     let mut result = view(&states, now_ms);
     result.codex_accounts = accounts
         .entries
         .iter()
-        .map(|(id, (_, _, s))| (id.clone(), provider_view(s, now_ms)))
+        .map(|(id, a)| (id.clone(), provider_view(&a.state, now_ms)))
         .collect();
     result
 }
@@ -520,15 +531,16 @@ pub fn provider_view(state: &ProviderState, now_ms: i64) -> ProviderView {
 }
 
 pub fn view(states: &[ProviderState; 3], now_ms: i64) -> SnapshotView {
+    let one = |p: Provider| provider_view(&states[p.index()], now_ms);
     SnapshotView {
         schema_version: SCHEMA_VERSION,
         app_version: env!("CARGO_PKG_VERSION"),
         generated_at: rfc3339_from_ms(now_ms),
-        codex_accounts: BTreeMap::from([("personal".into(), provider_view(&states[1], now_ms))]),
+        codex_accounts: BTreeMap::from([("personal".into(), one(Provider::Codex))]),
         providers: Providers {
-            claude: provider_view(&states[0], now_ms),
-            codex: provider_view(&states[1], now_ms),
-            antigravity: provider_view(&states[2], now_ms),
+            claude: one(Provider::Claude),
+            codex: one(Provider::Codex),
+            antigravity: one(Provider::Antigravity),
         },
     }
 }
@@ -537,6 +549,11 @@ pub fn view(states: &[ProviderState; 3], now_ms: i64) -> SnapshotView {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn each_provider_has_its_place() {
+        assert_eq!(Provider::ALL.map(Provider::index), [0, 1, 2]);
+    }
 
     #[test]
     fn claude_limits_array_matches_widget_labels() {
@@ -705,7 +722,7 @@ mod tests {
         view.codex_accounts = accounts
             .entries
             .iter()
-            .map(|(id, (_, _, s))| (id.clone(), provider_view(s, 21_000)))
+            .map(|(id, a)| (id.clone(), provider_view(&a.state, 21_000)))
             .collect();
         let value = serde_json::to_value(view).unwrap();
         assert_eq!(
@@ -729,7 +746,7 @@ mod tests {
         let old = accounts.ticket("mx72dtgv", "home-a").unwrap();
         accounts.finish("mx72dtgv", old, quota(60.0));
         accounts.sync(vec![account("mx72dtgv", "home-b", Status::Pending)]);
-        assert!(accounts.entries["mx72dtgv"].2.windows.is_empty());
+        assert!(accounts.entries["mx72dtgv"].state.windows.is_empty());
         assert!(!accounts.finish("mx72dtgv", old, quota(99.0)));
         // A -> B -> A must not resurrect the first request.
         accounts.sync(vec![first.clone()]);
@@ -739,7 +756,7 @@ mod tests {
         assert!(accounts.ticket("mx72dtgv", "home-a").is_none());
         assert!(!accounts.finish("mx72dtgv", new, quota(99.0)));
         accounts.sync(vec![account("mx72dtgv", "auth-removed", Status::LoggedOut)]);
-        assert!(accounts.entries["mx72dtgv"].2.windows.is_empty());
+        assert!(accounts.entries["mx72dtgv"].state.windows.is_empty());
         accounts.sync(Vec::new());
         assert!(!accounts.entries.contains_key("mx72dtgv"));
         accounts.sync(vec![first]);

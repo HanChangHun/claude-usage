@@ -14,7 +14,7 @@ pub const DEFAULT_MAX_AGE_SECS: i64 = 600;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Options {
     pub prefer: Vec<Provider>,
-    /// Per-provider ceiling on used percent, indexed like `Provider::ALL`.
+    /// Per-provider ceiling on used percent, by `Provider::index`.
     pub max_used: [f64; 3],
     /// Only count Claude model-scoped limits for this model (e.g. "opus").
     /// Unscoped limits (session, all-models weekly) always count.
@@ -81,10 +81,7 @@ fn model_matches(window_model: &str, wanted: &str) -> bool {
 }
 
 fn evaluate(provider: Provider, state: &ProviderState, opts: &Options, now_ms: i64) -> Candidate {
-    let max_used = opts.max_used[Provider::ALL
-        .iter()
-        .position(|p| *p == provider)
-        .unwrap_or(0)];
+    let max_used = opts.max_used[provider.index()];
     let unknown = |reason: String| Candidate {
         provider: provider.key(),
         verdict: Verdict::Unknown,
@@ -197,10 +194,7 @@ pub fn recommend(states: &[ProviderState; 3], opts: &Options, now_ms: i64) -> Re
     let candidates: Vec<Candidate> = opts
         .prefer
         .iter()
-        .map(|p| {
-            let i = Provider::ALL.iter().position(|q| q == p).unwrap_or(0);
-            evaluate(*p, &states[i], opts, now_ms)
-        })
+        .map(|p| evaluate(*p, &states[p.index()], opts, now_ms))
         .collect();
 
     if let Some(pick) = candidates.iter().find(|c| c.verdict != Verdict::Exhausted) {
@@ -342,7 +336,7 @@ mod tests {
             with_status(Status::Disabled),
         ];
         let mut opts = Options::default();
-        opts.max_used[1] = 70.0;
+        opts.max_used[Provider::Codex.index()] = 70.0;
         let r = recommend(&states, &opts, NOW);
         assert_eq!(r.provider, None);
         assert_eq!(r.retry_at.as_deref(), Some("2026-11-27T05:00:00Z"));

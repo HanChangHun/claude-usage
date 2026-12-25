@@ -177,7 +177,7 @@ pub fn sync_snapshot(app: &tauri::AppHandle) {
         file.read_to_string(&mut text).ok()?;
         (text.len() <= 65536).then_some(text)
     });
-    let tracked = snapshot::current()[1].status != Status::Disabled;
+    let tracked = snapshot::state(Provider::Codex).status != Status::Disabled;
     let bindings = text
         .as_deref()
         .and_then(|t| configured_accounts(t, tracked).ok())
