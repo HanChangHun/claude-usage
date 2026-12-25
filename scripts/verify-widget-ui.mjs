@@ -229,6 +229,22 @@ try {
   assert.deepEqual([await badgeWords(), await page.locator('#updatedBadge').getAttribute('title')], ['', 'Updated 3m ago']);
   assert.equal((await rows('widget'))[0], 'Session (5h) 38% 2h 27m');
 
+  // An update that fails to install. Later would stop nothing, so it is away meanwhile.
+  const banner = () => texts('#updateBanner > :not(.hidden)');
+  await page.evaluate(() => {
+    const downloadAndInstall = () => new Promise((resolve, reject) => { window.failInstall = reject; });
+    window.__TAURI__.updater.check = async () => ({ version: '9.9.9', downloadAndInstall });
+  });
+  await click('checkUpdateBtn');
+  assert.deepEqual(await banner(), ['v9.9.9 available', 'Install & restart', '✕']);
+  await click('updateInstall');
+  assert.deepEqual(await banner(), ['v9.9.9 available', 'Installing…']);
+  await page.evaluate(() => window.failInstall('offline'));
+  await settle();
+  assert.deepEqual(await banner(), ['Update failed — try again later', 'Install & restart', '✕']);
+  await click('updateDismiss');
+  assert.equal(await page.locator('#updateBanner').isVisible(), false);
+
   // Settings, and the choices after a restart.
   await click('localApiToggle');
   assert.match(await page.locator('#localApiHelp').textContent(), /http:\/\/127\.0\.0\.1:47615\/v1\/usage/);

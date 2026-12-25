@@ -127,6 +127,7 @@ function showUpdateBanner(update) {
     const b = $('updateInstall');
     b.disabled = true;
     b.textContent = 'Installing…';
+    $('updateDismiss').classList.add('hidden');   // nothing stops the installation now
     try {
       await update.downloadAndInstall();
       await processApi.relaunch();
@@ -135,6 +136,7 @@ function showUpdateBanner(update) {
       $('updateMsg').textContent = 'Update failed — try again later';
       b.disabled = false;
       b.textContent = 'Install & restart';
+      $('updateDismiss').classList.remove('hidden');
     }
   };
 }
