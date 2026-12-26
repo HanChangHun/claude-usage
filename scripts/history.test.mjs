@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { seriesFor, nearestPoint, SAMPLE_MS, binSize, tickStep, boundaries, binRises } from '../app/src/history-data.js';
+import { seriesFor, nearestPoint, nearestPointIndex, SAMPLE_MS, binSize, tickStep, boundaries, binRises } from '../app/src/history-data.js';
 
 const HOUR = 3_600_000, DAY = 24 * HOUR;
 
@@ -16,6 +16,26 @@ test('time labels and bins start on clock boundaries', () => {
   const ticks = boundaries(end - DAY, end, 6 * HOUR).filter(ts => ts >= end - DAY);
   assert.deepEqual(ticks.map(ts => new Date(ts).getHours()), [0, 6, 12, 18]);
   assert.ok(ticks.every(ts => new Date(ts).getMinutes() === 0));
+});
+
+test('multi-hour bins follow local clock boundaries on short and long days', t => {
+  const original = process.env.TZ;
+  t.after(() => {
+    if (original == null) delete process.env.TZ;
+    else process.env.TZ = original;
+  });
+  process.env.TZ = 'America/New_York';
+  for (const [month, day, hours] of [[2, 14, 23], [10, 7, 25]]) {
+    const at = h => new Date(2027, month, day, h).getTime();
+    assert.equal(boundaries(at(0), at(24), HOUR).length, hours + 1);
+    const edges = [0, 6, 12, 18, 24].map(at);
+    assert.deepEqual(boundaries(at(0), at(24), 6 * HOUR), edges);
+    assert.deepEqual(boundaries(at(6) + 1, at(24), 6 * HOUR), edges.slice(1));
+    const points = [at(6) - 1, at(6), at(12)].map(ts => ({ ts, delta: 1 }));
+    const bins = binRises(points, at(0), at(24) - 1, 6 * HOUR);
+    assert.deepEqual(bins.map(bin => bin.to), edges.slice(1));
+    assert.deepEqual(bins.map(bin => bin.rise), [1, 1, 1, null]);
+  }
 });
 
 test('bins add up comparable rises and leave gaps empty', () => {
@@ -67,6 +87,12 @@ test('absent limits and expired cycles do not produce an interpolated line', () 
   const expired = [sample(0, 40), sample(1, 45)].map(s => ({ ...s,
     windows: [{ id: 'weekly', used_percent: 40, resets_at: '2026-11-26T00:00:00Z' }] }));
   assert.equal(seriesFor(expired, 'weekly')[1].delta, null);
+  // Two adjacent sampling buckets can be only seconds apart. A later reset
+  // within the drift tolerance cannot make an already expired reading valid.
+  const nearReset = (index, offset) => sample(index, 40, {
+    windows: [{ id: 'weekly', used_percent: 40, resets_at: new Date(start + offset).toISOString() }],
+  });
+  assert.equal(seriesFor([nearReset(0, -1000), nearReset(0.1, 60_000)], 'weekly')[1].delta, null);
 });
 
 test('nearest reading uses real observation times including edge cases', () => {
@@ -75,4 +101,19 @@ test('nearest reading uses real observation times including edge cases', () => {
   assert.equal(nearestPoint(points, start - 1000), points[0]);
   assert.equal(nearestPoint(points, start + SAMPLE_MS * 0.8), points[1]);
   assert.equal(nearestPoint(points, start + 10 * SAMPLE_MS), points[1]);
+});
+
+test('a 90-day hover finds the chart index without scanning the series', () => {
+  const count = 90 * DAY / SAMPLE_MS;
+  let reads = 0;
+  const points = new Proxy({ length: count }, {
+    get(target, key) {
+      if (key === 'length') return target.length;
+      reads++;
+      return { ts: start + Number(key) * SAMPLE_MS };
+    },
+  });
+  assert.equal(nearestPointIndex([], start), -1);
+  assert.equal(nearestPointIndex(points, start + (count - 1.5) * SAMPLE_MS), count - 1);
+  assert.ok(reads <= Math.ceil(Math.log2(count)) + 2);
 });

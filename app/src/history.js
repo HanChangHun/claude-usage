@@ -1,4 +1,4 @@
-import { seriesFor, nearestPoint, binSize, tickStep, boundaries, binRises } from './history-data.js';
+import { seriesFor, nearestPointIndex, binSize, tickStep, boundaries, binRises } from './history-data.js';
 import { accountLabel, parseCodexConfig, codexAccounts, historyProvider } from './codex.js';
 import { ANTIGRAVITY_KEY, CODEX_KEY, readFlag } from './settings.js';
 
@@ -21,6 +21,7 @@ let provider = readFlag(CODEX_KEY) ? 'codex' : 'claude';
 const names = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity' };
 const isCodex = () => provider.startsWith('codex');
 let mode = 'usage', data = null, points = [], bins = [], step = HOUR, sequence = 0;
+let selectedLimit = '';
 let xScale, yScale, selected = null, dragBand = null, current = -1, drag = null;
 
 function svg(tag, attrs, text) {
@@ -92,10 +93,9 @@ function drawTimeAxis(chart) {
 
 function render() {
   if (!data) return;
-  document.body.dataset.provider = provider;
-  setPressed('provider', provider);
   setPressed('mode', mode);
-  points = seriesFor(data.samples, $('historyLimit').value);
+  selectedLimit = $('historyLimit').value;
+  points = seriesFor(data.samples, selectedLimit);
   const latest = points.at(-1);
   const comparable = points.filter(point => point.delta != null);
   $('historyLatest').textContent = latest ? `${fmt(latest.value)}%` : '—';
@@ -173,20 +173,30 @@ function fillPeriod(start, end) {
   }
 }
 
+function setLoading(active) {
+  $('historyRefresh').disabled = active;
+  if (data) return;
+  $('historyLastTime').textContent = active ? 'Loading…' : '—';
+  $('historyEmpty').classList.toggle('hidden', !active);
+  $('historyEmpty').textContent = active ? 'Loading history…' : '';
+}
+
 async function refresh() {
+  // An invalid edit supersedes an in-flight read even though it starts no read.
+  const request = ++sequence;
   const range = period();
   if (range.error) {
+    setLoading(false);
     showWarning(range.error);
     return;
   }
-  const request = ++sequence;
-  $('historyRefresh').disabled = true;
+  setLoading(true);
   try {
     const result = await window.__TAURI__.core.invoke('read_usage_history', { provider, start: Math.round(range.start), end: Math.round(range.end) });
     if (request !== sequence) return;
     data = result;
     if ($('historyRange').value !== 'custom') fillPeriod(result.start, result.end);
-    const limit = $('historyLimit'), previous = limit.value;
+    const limit = $('historyLimit');
     const windows = new Map();
     result.samples.forEach(sample => sample.windows.forEach(row => windows.set(row.id, row.label)));
     limit.replaceChildren(...Array.from(windows, ([id, label]) => {
@@ -195,7 +205,7 @@ async function refresh() {
       return option;
     }));
     const fallback = provider === 'claude' ? 'weekly_all' : 'weekly';
-    if (windows.has(previous)) limit.value = previous;
+    if (windows.has(selectedLimit)) limit.value = selectedLimit;
     else if (windows.has(fallback)) limit.value = fallback;
     limit.disabled = !windows.size;
     showWarning(result.warning);
@@ -206,7 +216,7 @@ async function refresh() {
     if (request !== sequence) return;
     showWarning(`Could not load history. ${String(error)}`);
   } finally {
-    if (request === sequence) $('historyRefresh').disabled = false;
+    if (request === sequence) setLoading(false);
   }
 }
 
@@ -226,15 +236,19 @@ function selectProvider(next) {
   provider = next;
   data = null;
   points = bins = [];
+  current = -1;
+  selected = dragBand = drag = null;
   // Clear the old provider while loading so it cannot be mistaken for the new one.
+  showWarning('');
+  document.body.dataset.provider = provider;
+  $('historyLimit').replaceChildren();
+  $('historyLimit').disabled = true;
   $('historyChart').replaceChildren();
+  $('historyChart').setAttribute('aria-label', 'Recorded quota usage over time');
   $('historyLatest').textContent = $('historyRise').textContent = '—';
-  $('historyLastTime').textContent = 'Loading…';
   $('historyCount').textContent = '0';
   $('historyChart').setAttribute('tabindex', '-1');
   $('historyDetail').textContent = '';
-  $('historyEmpty').classList.remove('hidden');
-  $('historyEmpty').textContent = 'Loading history…';
   setPressed('provider', provider);
   void refresh();
 }
@@ -290,9 +304,9 @@ $('historyChart').addEventListener('pointermove', event => {
     dragBand?.setAttribute('visibility', 'visible');
     return;
   }
-  const index = mode === 'usage' ? points.indexOf(nearestPoint(points, ts))
+  const index = mode === 'usage' ? nearestPointIndex(points, ts)
     : bins.findIndex(bin => ts >= bin.from && ts < bin.to);
-  if (index >= 0) inspect(index);
+  if (index >= 0 && index !== current) inspect(index);
 });
 // Dragging across the chart picks that span as a custom period.
 $('historyChart').addEventListener('pointerup', event => {
@@ -337,8 +351,7 @@ async function loadAccounts() {
 await loadAccounts();
 // Antigravity appears while its widget toggle is on.
 document.querySelector('button[data-provider="antigravity"]').hidden = !readFlag(ANTIGRAVITY_KEY);
-setPressed('provider', provider);
-void refresh();
+selectProvider(provider);
 // A custom period that is over cannot change any more, so it is not read again.
 function reload() {
   if (!document.hidden && !(period().end < Date.now() - 5 * MINUTE)) void refresh();
