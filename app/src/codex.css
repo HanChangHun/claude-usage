@@ -1,5 +1,6 @@
 .usage-content { flex: 1; min-height: 0; overflow-y: auto; }
-.codex-section { padding: 0 1rem 1.1rem; display: flex; flex-direction: column; gap: 1.1rem; }
+/* Each Codex account participates in the same flex order as Claude and Gemini. */
+#codexSection { display: contents; }
 .codex-status, .codex-help { font-size: 0.74rem; line-height: 1.5; color: var(--text-muted); }
 .codex-status { overflow-wrap: anywhere; }
 .codex-status[data-state="error"] { color: var(--crit); }
@@ -40,6 +41,36 @@ button:focus-visible, input:focus-visible + .toggle-slider { outline: 2px solid 
 .codex-config-note:empty { display: none; }
 .codex-config-note[data-state="error"] { color: var(--crit); }
 .codex-input:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: 1px; }
+
+.row-order { min-width: 0; font-size: .84rem; }
+.row-order summary { cursor: pointer; padding-block: 3px; }
+.row-order summary::marker { color: var(--accent-strong); }
+.row-order .codex-help { margin: 3px 0 6px; }
+#providerOrder { display: grid; gap: 4px; list-style: none; }
+#providerOrder li {
+  display: grid; grid-template-columns: minmax(0, 1fr) 28px 28px; gap: 2px;
+  background: var(--bg-sunk); border: 1px solid var(--border); border-radius: 7px;
+}
+#providerOrder button {
+  min-height: 28px; border: 0; border-radius: 6px; background: none; color: var(--text);
+  cursor: pointer; font: inherit; outline-offset: -2px;
+}
+#providerOrder button:disabled { opacity: .27; cursor: default; }
+#providerOrder button:hover:not(:disabled), #providerOrder .moving button {
+  background: var(--bg-warm); color: var(--accent-strong);
+}
+#providerOrder .order-handle {
+  padding-inline: 8px; text-align: left; font-size: .78rem; cursor: grab;
+  touch-action: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.order-handle::before {
+  content: ""; display: inline-block; vertical-align: middle; margin-right: 8px; width: 8px; height: 12px;
+  background: radial-gradient(circle, var(--text-muted) 1px, transparent 1.3px) 0 0 / 4px 4px;
+}
+#providerOrder .moving { border-color: var(--accent); }
+#providerOrder .moving .order-handle { cursor: grabbing; }
+#providerOrder .before { box-shadow: 0 -2px var(--accent-strong); }
+#providerOrder .after { box-shadow: 0 2px var(--accent-strong); }
 @media (max-width: 320px) {
   .account-info { align-items: stretch; flex-direction: column; gap: 0; }
   .account-provider { white-space: normal; overflow-wrap: anywhere; }

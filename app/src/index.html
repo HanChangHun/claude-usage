@@ -47,6 +47,7 @@
     </header>
 
     <div class="usage-content">
+    <div class="usage-groups">
     <section class="widget" id="widget">
       <div class="empty" id="emptyState">
         <svg class="star" viewBox="-12 -12 24 24" fill="currentColor" aria-hidden="true">
@@ -61,6 +62,7 @@
     <section class="codex-section hidden" id="codexSection" aria-label="Codex usage"></section>
 
     <section class="codex-section hidden" id="antigravitySection" aria-label="Antigravity usage"></section>
+    </div>
 
     <div class="signin-bar hidden" id="signinBar">
       <span>Signed out of claude.ai</span>
@@ -72,6 +74,12 @@
         <div id="claudeAccount"></div>
         <div id="codexAccount"></div>
       </div>
+      <details class="row-order">
+        <summary>Display order</summary>
+        <p class="codex-help" id="orderHelp">Drag a name or use the up and down arrows. Hidden accounts keep their place.</p>
+        <ol id="providerOrder" aria-label="Display order" aria-describedby="orderHelp"></ol>
+        <span id="orderStatus" class="sr-only" role="status"></span>
+      </details>
       <div class="settings-row">
         <label class="toggle">
           <input type="checkbox" id="fableToggle">

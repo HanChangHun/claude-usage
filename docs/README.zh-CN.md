@@ -1,6 +1,6 @@
 # Claude Usage
 
-在 Windows 桌面查看 Claude 的用量、限额和重置时间。也可以在设置中启用 Codex 和 Antigravity。
+在 Windows 桌面查看 Claude 的用量、限额和重置时间。可以在设置中启用 Codex 和 Antigravity，并在 **Display order** 中调整各账号的显示顺序。
 
 [下载 Windows 10 及以上版本的安装包](https://github.com/HanChangHun/claude-usage/releases/latest) · [English](../README.md) · [한국어](README.ko.md)
 

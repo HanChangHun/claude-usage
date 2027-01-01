@@ -5,6 +5,7 @@ export const ANTIGRAVITY_KEY = 'antigravity-usage-enabled';
 export const LOCAL_API_KEY = 'local-api-enabled';
 export const COMBINE_KEY = 'combine-windows';
 export const SHOW_FABLE_KEY = 'show-fable-weekly';
+export const ORDER_KEY = 'provider-order';
 export const REFRESH_KEY = 'refresh-interval-secs';
 export const PIN_KEY = 'always-on-top';
 

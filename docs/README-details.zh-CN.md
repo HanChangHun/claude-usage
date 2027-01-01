@@ -42,6 +42,7 @@
 
 点击齿轮按钮打开设置。顶部显示 Claude 账号和每个 Codex 账号的邮箱与套餐。
 
+- 在 **Display order** 中调整 Claude、各个 Codex 账号和 Gemini（Antigravity）的显示顺序。可以拖动名称、点击箭头按钮，或将焦点移到名称上后按 ↑ 或 ↓。顺序保存在本机，隐藏账号后仍会保留。设置顺序后，新账号会排在末尾。此设置不会影响本地 API 或用量记录。
 - **Show Fable weekly**：显示或隐藏 Claude Fable 的每周限额。默认开启。
 - **Combine 5h and weekly rows**（实验功能）：把每个服务的两个限额合并为一行，用两条进度条显示，上面一条是 5 小时限额。默认关闭。
 - **Start with Windows**：登录 Windows 时启动小工具。

@@ -12,6 +12,7 @@ test('the stored choices keep their names', () => {
     LOCAL_API_KEY: 'local-api-enabled',
     COMBINE_KEY: 'combine-windows',
     SHOW_FABLE_KEY: 'show-fable-weekly',
+    ORDER_KEY: 'provider-order',
     REFRESH_KEY: 'refresh-interval-secs',
     PIN_KEY: 'always-on-top',
   });

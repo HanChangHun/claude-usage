@@ -157,8 +157,8 @@ html, body {
   .usage-content::-webkit-scrollbar-corner { background: transparent; }
 }
 
-.widget {
-  padding: 1.1rem 1rem;
+.usage-groups { padding: 1.1rem 1rem; }
+.usage-groups, .widget {
   display: flex;
   flex-direction: column;
   gap: 1.1rem;
@@ -564,7 +564,8 @@ html, body {
   .icon-btn { width: 24px; height: 24px; }
   .icon-btn svg { width: 12px; height: 12px; }
   .win-sep { height: 14px; margin: 0; }
-  .usage-content .widget { padding: 6px 10px; gap: 7px; }
+  .usage-groups { padding: 6px 10px; gap: 6px; }
+  .widget { gap: 7px; }
   .row { gap: 3px; }
   .row-head { gap: 6px; flex-wrap: nowrap; line-height: 14.5px; }
   .row .label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
@@ -575,7 +576,6 @@ html, body {
   .row .pair-pct { flex-shrink: 0; gap: 3px; }
   .row .win { font-size: 9.5px; }
   .pair-row .bars { gap: 2px; }
-  .usage-content .codex-section { padding: 0 10px 6px; gap: 7px; }
   .usage-content .codex-rows { gap: 7px; }
   .bottombar { padding: 4px 10px; line-height: 13px; }
   .hint { font-size: 10px; }
@@ -589,8 +589,7 @@ html, body {
   .settings { padding: 10px; gap: 8px; }
   .settings-btn { padding: 5px 8px; font-size: 11px; }
   .signin-bar { padding: 5px 10px; font-size: 11px; }
-  .usage-content:has(> .settings:not(.hidden)) > .widget,
-  .usage-content:has(> .settings:not(.hidden)) > .codex-section,
+  .usage-content:has(> .settings:not(.hidden)) > .usage-groups,
   .usage-content:has(> .settings:not(.hidden)) > .signin-bar { display: none; }
 }
 
@@ -601,7 +600,7 @@ html, body {
   .app .topbar-actions { gap: 2px; }
   .app .brand { font-size: 12px; }
   .win-sep, .row .reset svg { display: none; }
-  .usage-content .widget, .usage-content .codex-section,
+  .usage-groups,
   .settings, .bottombar, .signin-bar { padding-inline: var(--inset); }
   .row-head { column-gap: 5px; line-height: 16px; }
   .row .win, .row .reset, .hint { font-size: 11px; }
@@ -620,9 +619,8 @@ html, body {
 
 @media (max-width: 320px) and (min-height: 261px) {
   .app .topbar, .bottombar { padding-block: 8px; }
-  .usage-content .widget { padding-block: 16px; gap: 16px; }
-  .usage-content .codex-section { padding-bottom: 16px; gap: 16px; }
-  .usage-content .codex-rows { gap: 16px; }
+  .usage-groups { padding-block: 16px; }
+  .usage-groups, .widget, .usage-content .codex-rows { gap: 16px; }
   .row { gap: 7px; }
   .bar { height: 5px; }
   .pair-row .bars { gap: 3px; }

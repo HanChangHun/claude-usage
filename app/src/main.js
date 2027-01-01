@@ -3,6 +3,7 @@
 
 import { initAntigravity } from './antigravity.js';
 import { initCodex } from './codex.js';
+import { initRowOrder } from './row-order.js';
 import { initLocalApi } from './local-api.js';
 import { renderAccount } from './account.js';
 import { isFable, redrawLimits, renderLimits, tickCountdowns } from './rows.js';
@@ -296,7 +297,7 @@ setInterval(() => { tickCountdowns(); showUpdated(); }, 30_000);
 // first start that takes minutes, so the button appears without waiting for it.
 // It is gone once data has rendered.
 setTimeout(() => $('loginBtn')?.classList.remove('hidden'), 10_000);
-initCodex();
+initCodex(initRowOrder());
 initAntigravity();
 initLocalApi();
 

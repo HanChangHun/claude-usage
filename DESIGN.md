@@ -58,7 +58,12 @@ Clear both on sign-out, errors, or disable.
 An unavailable profile must not prevent quota display or imply a guessed plan.
 Emails are rendered as text, kept in memory, and never persisted or logged.
 
-Antigravity is an optional section below Codex in the scrollable usage area,
+Display order in Settings lets users drag Claude, each Codex account and Gemini
+independently or use the arrow keys and buttons. Keep all limits and status messages
+with their account. Save only stable provider IDs in local storage. The presentation
+order leaves account configuration, polling, history and the Local API unchanged.
+
+Antigravity is an optional section following Codex by default in the scrollable usage area,
 enabled in Settings (default off, persisted locally). It reuses the same row
 components, spacing, error status pattern, and short-window behavior, and
 listens to the same refresh signal as Claude and Codex. Show only reported

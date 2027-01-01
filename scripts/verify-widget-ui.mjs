@@ -328,8 +328,56 @@ try {
   await page.setViewportSize({ width: 440, height: 1100 });
   await shot('settings');
 
+  // Display order controls operate on whole account blocks, including their
+  // status messages. Reordering must not save a config or ask for fresh data.
+  const groupOrder = () => page.locator('#widget, #codexSection > div, #antigravitySection').evaluateAll(elements =>
+    elements.filter(el => el.getClientRects().length).sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)
+      .map(el => el.dataset.service || el.id));
+  const order = page.locator('#providerOrder');
+  const grip = id => order.locator('[data-service="' + id + '"] .order-handle');
+  await click('antigravityToggle');
+  await answer('agy', agy(8));
+  await page.locator('.row-order summary').click();
+  assert.deepEqual(await groupOrder(), ['widget', 'codex', 'codex_team', 'antigravitySection']);
+  assert.equal(await grip('codex_team').textContent(), 'Codex <b>Team');
+  assert.equal(await order.locator('b').count(), 0);
+  const callsBefore = await page.evaluate(() => window.invoked.length);
+  await grip('codex_team').press('ArrowUp');
+  assert.deepEqual(await groupOrder(), ['widget', 'codex_team', 'codex', 'antigravitySection']);
+  await order.locator('[data-service="codex_team"] button').nth(1).click();
+  assert.deepEqual(await groupOrder(), ['codex_team', 'widget', 'codex', 'antigravitySection']);
+  const start = await grip('antigravity').boundingBox();
+  const target = await grip('claude').boundingBox();
+  await page.mouse.move(start.x + 10, start.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(target.x + 10, target.y + 2, { steps: 6 });
+  await page.mouse.up();
+  assert.deepEqual(await groupOrder(), ['codex_team', 'antigravitySection', 'widget', 'codex']);
+  assert.deepEqual(JSON.parse(await saved('provider-order')), ['codex_team', 'antigravity', 'claude', 'codex']);
+  assert.equal(await page.evaluate(() => window.invoked.length), callsBefore);
+  await emit('usage-update', claude(claudeLimits));
+  await emit('codex-refresh');
+  assert.deepEqual(await groupOrder(), ['codex_team', 'antigravitySection', 'widget', 'codex']);
+  await click('codexToggle');
+  assert.deepEqual(await groupOrder(), ['antigravitySection', 'widget']);
+  await checkNarrowWindow(224, 171);
+  await page.setViewportSize({ width: 440, height: 900 });
+  await page.reload();
+  await settle();
+  await click('codexToggle');
+  await answer('team', codex(32));
+  await answer('personal', codex(15));
+  await emit('status', { state: 'logged_out', message: 'Sign in again' });
+  assert.deepEqual(await groupOrder(), ['codex_team', 'antigravitySection', 'widget', 'codex']);
+  await emit('usage-update', claude(claudeLimits));
+  await click('codexAdd');
+  assert.equal(await order.locator('li').count(), 5);
+  await click('settingsBtn');
+  await page.locator('.row-order summary').click();
+  await shot('display-order');
+
   assert.deepEqual(page.errors, []);
-  console.log(`PASS: first start, Claude, Codex and Antigravity rows, display switches, errors, outdated answers, accounts file, restart, 440x420, narrow rows and Settings down to 224x171. Screenshots: ${output}`);
+  console.log(`PASS: first start, Claude, Codex and Antigravity rows, display switches, drag and keyboard ordering, errors, outdated answers, accounts file, restart, 440x420, narrow rows and Settings down to 224x171. Screenshots: ${output}`);
 } finally {
   await browser.close();
 }

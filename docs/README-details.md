@@ -42,6 +42,7 @@ Closing or minimizing the window hides it in the system tray, where the widget k
 
 The gear button opens Settings. The email and plan of your Claude account and of each Codex account are shown at the top.
 
+- Open **Display order** to arrange Claude, each Codex account and Gemini (Antigravity). Drag a name, click the arrows or focus a name and press ↑ or ↓. This PC remembers the order even when an account is hidden. After you set an order, new accounts appear at the end. The Local API and usage history are unchanged.
 - **Show Fable weekly**: shows or hides the weekly limit of Claude Fable. On by default.
 - **Combine 5h and weekly rows** (experimental): puts the two limits of a provider into one row with two bars, 5h on top. Off by default.
 - **Start with Windows**: starts the widget when you log in to Windows.

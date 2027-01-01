@@ -1,6 +1,6 @@
 # Claude Usage
 
-Windows 바탕 화면에서 Claude 사용량과 한도 초기화 시각을 확인하는 위젯입니다. 설정에서 Codex와 Antigravity도 추가할 수 있습니다.
+Windows 바탕 화면에서 Claude 사용량과 한도 초기화 시각을 확인하는 위젯입니다. 설정에서 Codex와 Antigravity를 추가하고 **Display order**에서 계정별 표시 순서를 바꿀 수 있습니다.
 
 [Windows 10 이상용 다운로드](https://github.com/HanChangHun/claude-usage/releases/latest) · [English](../README.md) · [简体中文](README.zh-CN.md)
 

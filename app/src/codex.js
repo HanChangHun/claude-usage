@@ -4,7 +4,7 @@ import { CODEX_KEY, readFlag, writeSetting } from './settings.js';
 
 // The widget tracks one ChatGPT login per Codex home folder (CODEX_HOME).
 // Personal is always shown; an empty home means the default Codex login. Any
-// number of other accounts follow in their listed order, each off while its
+// number of other accounts follow in their configured order, each off while its
 // home is empty. Usage history keeps every account apart under its `id`; the
 // local API exposes each stable ID and keeps Personal as providers.codex.
 // Codex settings are kept in codex-accounts.json in the app's settings folder,
@@ -105,7 +105,7 @@ export function parseCodexConfig(text) {
   };
 }
 
-// The accounts the widget queries, in display order. Personal is the primary
+// The accounts the widget queries, in configuration order. Personal is the primary
 // account; another account appears only when it has a home folder. `key` names
 // its usage history.
 export function codexAccounts({ personal, others }) {
@@ -122,7 +122,7 @@ export const accountLabel = (label, name) => label.replace(/^Codex\b/, () => nam
 // The usage history provider for one account.
 export const historyProvider = key => (key === 'personal' ? 'codex' : `codex_${key}`);
 
-export async function initCodex() {
+export async function initCodex(updateOrder) {
   const get = id => document.getElementById(id);
   const invoke = (command, args) => window.__TAURI__.core.invoke(command, args);
   const toggle = get('codexToggle');
@@ -255,6 +255,10 @@ export async function initCodex() {
   // Shows the saved values in Settings, leaving the field being edited alone.
   function fillInputs() {
     renderOthers();
+    updateOrder([
+      ['codex', accounts.personal.label + ' · Personal'],
+      ...accounts.others.map(other => [historyProvider(other.id), other.label]),
+    ]);
     for (const key of ['personal', ...accounts.others.map(other => other.id)]) {
       const group = slotGroup(key);
       const slot = slotOf(key);
@@ -286,13 +290,15 @@ export async function initCodex() {
     views = tracked.map(account => {
       const line = document.createElement('div');
       accountLines.append(line);
-      return new ProviderView(section, {
+      const view = new ProviderView(section, {
         name: account.name,
         prefix: tracked.length > 1 ? `${account.name}: ` : '',
         emptyText: 'No Codex limits reported. Check this ChatGPT login in Codex CLI, then use the top refresh button.',
         errorText: 'Could not refresh Codex. Please retry.',
         read: () => read(account, line),
       });
+      section.lastElementChild.dataset.service = historyProvider(account.key);
+      return view;
     });
     fillInputs();
     section.classList.toggle('hidden', !enabled);

@@ -1,6 +1,6 @@
 # Claude Usage
 
-Track Claude usage limits and reset times in a Windows desktop widget. You can also enable Codex and Antigravity in Settings.
+Track Claude usage limits and reset times in a Windows desktop widget. You can enable Codex and Antigravity in Settings and arrange each account under **Display order**.
 
 [Download for Windows 10 or later](https://github.com/HanChangHun/claude-usage/releases/latest) · [한국어](docs/README.ko.md) · [简体中文](docs/README.zh-CN.md)
 
