@@ -13,7 +13,7 @@ struct Profile {
 }
 
 pub const MAIN_SIZE: (f64, f64) = (440.0, 420.0);
-pub const MAIN_MIN: (f64, f64) = (300.0, 180.0);
+pub const MAIN_MIN: (f64, f64) = (240.0, 180.0);
 // At this height the chart and the line that explains it fit without scrolling.
 pub const HISTORY_SIZE: (f64, f64) = (920.0, 720.0);
 pub const HISTORY_MIN: (f64, f64) = (540.0, 420.0);
@@ -398,11 +398,12 @@ mod tests {
 
     #[test]
     fn accepts_the_smallest_window_windows_allows() {
-        // Outer 280 x 160 minus the hidden resize border at each scale.
+        // The smallest widget minus the hidden resize border at each scale.
         let min = Profile {
-            default: (760.0, 640.0),
-            min: (280.0, 160.0),
+            default: MAIN_SIZE,
+            min: MAIN_MIN,
         };
+        assert_eq!(min.min, (240.0, 180.0));
         for (scale, frame_w, frame_h) in [
             (1.0, 16, 9),
             (1.25, 18, 10),
@@ -413,8 +414,8 @@ mod tests {
             let smallest = Bounds {
                 x: 100,
                 y: 100,
-                width: (280.0 * scale) as u32 - frame_w,
-                height: (160.0 * scale) as u32 - frame_h,
+                width: (min.min.0 * scale) as u32 - frame_w,
+                height: (min.min.1 * scale) as u32 - frame_h,
             };
             assert!(
                 smallest.usable(&[area(0, 0, 3840, 2088, scale)], min),

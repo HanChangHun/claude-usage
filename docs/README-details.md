@@ -36,7 +36,7 @@ The rows are refreshed every minute, or every 2 or 5 minutes if you choose that 
 
 ## Window and settings
 
-The window opens at 440×420 and can be made as small as 300×180. Its size and position are kept for the next start. The pin button in the title bar keeps it above other windows, also after a restart. It does not appear in the taskbar or in Alt+Tab, and FancyZones can arrange it.
+The window opens at 440×420 and can be made as small as 240×180. Its size and position are kept for the next start. The pin button in the title bar keeps it above other windows, also after a restart. It does not appear in the taskbar or in Alt+Tab, and FancyZones can arrange it.
 
 Closing or minimizing the window hides it in the system tray, where the widget keeps running. Click the tray icon or start the app again to show it. A right-click on the icon opens the menu: **Reset Window Position** puts the window back on the main screen in its first size, and **Quit** ends the app.
 

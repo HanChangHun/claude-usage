@@ -555,8 +555,8 @@ html, body {
 .brand-mark { pointer-events: none; }
 
 
-/* Keep four common quota rows readable when widgets are stacked. */
-@media (max-height: 260px) {
+/* Compact rows for stacked widgets and narrow FancyZones columns. */
+@media (max-height: 260px), (max-width: 320px) {
   .app .topbar { padding: 4px 10px; gap: 6px; }
   .app .brand { font-size: 13px; gap: 5px; }
   .brand-mark { width: 12px; height: 12px; }
@@ -592,4 +592,38 @@ html, body {
   .usage-content:has(> .settings:not(.hidden)) > .widget,
   .usage-content:has(> .settings:not(.hidden)) > .codex-section,
   .usage-content:has(> .settings:not(.hidden)) > .signin-bar { display: none; }
+}
+
+/* Keep the type scale stable as a narrow widget changes height. */
+@media (max-width: 320px) {
+  .app { --inset: 13px; }
+  .app .topbar { padding-inline: var(--inset); gap: 4px; }
+  .app .topbar-actions { gap: 2px; }
+  .app .brand { font-size: 12px; }
+  .win-sep, .row .reset svg { display: none; }
+  .usage-content .widget, .usage-content .codex-section,
+  .settings, .bottombar, .signin-bar { padding-inline: var(--inset); }
+  .row-head { column-gap: 5px; line-height: 16px; }
+  .row .win, .row .reset, .hint { font-size: 11px; }
+  .row .win { text-transform: none; letter-spacing: normal; font-weight: 500; }
+  .row .pair-pct, .row .reset { gap: 2px; }
+  .row .pair-pct + .pair-pct { margin-left: 0; }
+  /* Wrap the reset times together only when they would crowd out the name. */
+  .pair-row .row-head { flex-wrap: wrap; row-gap: 2px; }
+  .pair-row .label { flex-shrink: 0; max-width: calc(100% - 122px); }
+  .tier { flex-wrap: wrap; gap: 4px; }
+  .settings-status, .empty-msg { overflow-wrap: anywhere; }
+  .signin-bar .settings-btn { flex-shrink: 0; }
+}
+@media (max-width: 275px) { .brand-mark { display: none; } }
+@media (max-width: 249px) { .brand-suffix { display: none; } }
+
+@media (max-width: 320px) and (min-height: 261px) {
+  .app .topbar, .bottombar { padding-block: 8px; }
+  .usage-content .widget { padding-block: 16px; gap: 16px; }
+  .usage-content .codex-section { padding-bottom: 16px; gap: 16px; }
+  .usage-content .codex-rows { gap: 16px; }
+  .row { gap: 7px; }
+  .bar { height: 5px; }
+  .pair-row .bars { gap: 3px; }
 }

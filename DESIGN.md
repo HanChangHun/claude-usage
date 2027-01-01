@@ -22,7 +22,7 @@ Use existing color tokens and 1rem horizontal padding. Section labels use the
 existing 0.88rem row typography, helper text and provider status lines 0.74rem,
 the Settings message 0.78rem.
 The Codex row follows the same row spacing with no separate divider, refresh button or success timestamp. Do not introduce a new theme.
-The app remains 440x420, supports 300x180 and scrolls when content exceeds space.
+The app remains 440x420, supports 240x180 and scrolls when content exceeds space.
 Usage and settings share one scroll container beneath the fixed header. Opening
 settings scrolls them into view; no nested scrollbars or squeezed usage pane.
 Use a slim rounded scrollbar with a transparent track and no arrow buttons.

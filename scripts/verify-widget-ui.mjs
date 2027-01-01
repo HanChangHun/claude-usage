@@ -63,6 +63,18 @@ try {
   const invoked = command => page.evaluate(command => window.invoked.filter(call => call[0] === command).map(call => call[1]), command);
   const saved = key => page.evaluate(key => localStorage.getItem(key), key);
   const shot = name => page.screenshot({ path: path.join(output, `${name}.png`), animations: 'disabled' });
+  const checkNarrowWindow = async (width, height) => {
+    await page.setViewportSize({ width, height });
+    const overflow = await page.evaluate(() => {
+      const layout = document.querySelectorAll('.app, .topbar, .usage-content, .settings, .row-head, .bottombar');
+      return [...layout].filter(el => el.scrollWidth > el.clientWidth).map(el => el.className);
+    });
+    assert.deepEqual(overflow, [], `horizontal overflow at ${width}x${height}: ${overflow}`);
+    for (const button of await page.locator('.topbar-actions button').all()) {
+      const box = await button.boundingBox();
+      assert.ok(box && box.width >= 24 && box.x + box.width <= width, `window button clipped at ${width}px`);
+    }
+  };
 
   // First start, without a session.
   await page.goto('index.html');
@@ -120,6 +132,28 @@ try {
   assert.deepEqual(await rows('codexSection'), ['Codex 5H 17% 7D 47% 3h 0m · 3d 18h', 'Codex <b>Team 5H 40% 7D 70% 3h 0m · 3d 18h']);
   assert.deepEqual(await rows('antigravitySection'), ['Gemini 5H 10% 7D 55% 4h 0m']);
   await shot('combined');
+  // Windows can reserve up to 16 × 9 pixels of the minimum frame for resizing.
+  // Both reset times and the provider name must survive the compact layout.
+  for (const [width, height] of [[224, 171], [240, 180], [254, 338], [300, 294]]) {
+    await checkNarrowWindow(width, height);
+    assert.equal(await page.locator('.pair-row .label').first().evaluate(el => el.scrollWidth <= el.clientWidth), true);
+    assert.equal(await page.locator('.pair-row .reset').first().evaluate(el => el.querySelectorAll('[data-reset]').length), 2);
+    await shot(`combined-${width}`);
+  }
+  // A portrait monitor's 256px zone leaves a 254px client. The two short
+  // provider names and their reset times should fit on one line.
+  for (const height of [254, 338]) {
+    await checkNarrowWindow(254, height);
+    const lines = await page.locator('#widget .pair-row, #antigravitySection .pair-row').evaluateAll(items =>
+      items.map(row => {
+        const label = row.querySelector('.label');
+        const reset = row.querySelector('.reset');
+        return [getComputedStyle(label).fontSize, getComputedStyle(reset).fontSize,
+          Math.abs(label.getBoundingClientRect().top - reset.getBoundingClientRect().top) < 4];
+      }));
+    assert.deepEqual(lines, [['12px', '11px', true], ['12px', '11px', true]]);
+  }
+  await page.setViewportSize({ width: 440, height: 420 });
   await click('combineToggle');
   await click('fableToggle');
   assert.deepEqual([await rows('widget'), await rows('codexSection'), await rows('antigravitySection')], [claudeRows, codexRows, agyRows]);
@@ -237,6 +271,8 @@ try {
   });
   await click('checkUpdateBtn');
   assert.deepEqual(await banner(), ['v9.9.9 available', 'Install & restart', '✕']);
+  await checkNarrowWindow(224, 171);
+  await page.setViewportSize({ width: 440, height: 420 });
   await click('updateInstall');
   assert.deepEqual(await banner(), ['v9.9.9 available', 'Installing…']);
   await page.evaluate(() => window.failInstall('offline'));
@@ -280,8 +316,10 @@ try {
   await emit('usage-update', claude(claudeLimits.slice(0, 3)));
   await answer('personal', { account: null, windows: codex(17).windows.slice(1) });
   assert.equal(await page.evaluate(() => { const area = document.querySelector('.usage-content'); return area.scrollHeight <= area.clientHeight; }), true);
-  await page.setViewportSize({ width: 300, height: 180 });
+  await checkNarrowWindow(300, 180);
+  await checkNarrowWindow(224, 171);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await checkNarrowWindow(224, 171);
   await page.getByRole('button', { name: 'Usage history', exact: true }).click();
   assert.equal((await invoked('open_usage_history')).length, 1);
   await emit('status', { state: 'logged_out', message: 'Sign in to claude.ai' });
@@ -291,7 +329,7 @@ try {
   await shot('settings');
 
   assert.deepEqual(page.errors, []);
-  console.log(`PASS: first start, Claude, Codex and Antigravity rows, display switches, errors, outdated answers, accounts file, restart, 440x420, 300x180 Settings. Screenshots: ${output}`);
+  console.log(`PASS: first start, Claude, Codex and Antigravity rows, display switches, errors, outdated answers, accounts file, restart, 440x420, narrow rows and Settings down to 224x171. Screenshots: ${output}`);
 } finally {
   await browser.close();
 }

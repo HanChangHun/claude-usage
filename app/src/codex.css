@@ -40,3 +40,8 @@ button:focus-visible, input:focus-visible + .toggle-slider { outline: 2px solid 
 .codex-config-note:empty { display: none; }
 .codex-config-note[data-state="error"] { color: var(--crit); }
 .codex-input:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: 1px; }
+@media (max-width: 320px) {
+  .account-info { align-items: stretch; flex-direction: column; gap: 0; }
+  .account-provider { white-space: normal; overflow-wrap: anywhere; }
+  .account-email { margin-left: 0; }
+}
